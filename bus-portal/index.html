@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0c1210">
+<title>BUS Employee Portal</title>
+<link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+<link rel="stylesheet" href="style.css">
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+</head>
+<body>
+<div class="wall" id="wall"></div>
+<div id="loading-screen" class="hidden"><div class="loading-spinner"></div><div class="loading-text" id="loadingText">กำลังดำเนินการ...</div></div>
+<input type="file" id="reuploadFileInput" accept="image/*" style="display:none">
+
+<div class="app">
+<header class="hero">
+  <div class="top"><b>BUS Employee</b>
+    <button class="bell" type="button" aria-label="การแจ้งเตือน" onclick="showToast('โหมดทดสอบ: ยังไม่เชื่อม LIFF')"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10 21h4"/></svg></button>
+  </div>
+  <div class="badge">
+    <div class="avatar"><span aria-hidden="true"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span></div>
+    <h1 id="employeeName">คุณพนักงาน (ทดสอบ)</h1>
+    <p>Employee Portal · Mock Mode</p>
+    <div class="when"><span id="todayText"></span><strong class="clock" id="clock">--:--</strong></div>
+  </div>
+</header>
+
+<main>
+<!-- ===== หน้าหลัก ===== -->
+<section id="homePage">
+  <div class="card menu" id="menu"></div>
+  <div class="head"><h2>รายการล่าสุด</h2><span class="note" style="margin:0">แตะเพื่อดูรายละเอียด</span></div>
+  <div id="recentList"></div>
+</section>
+
+<!-- ===== ระบบลางาน (3 แท็บ: สิทธิ์ลา / ยื่นใบลา / ประวัติ) ===== -->
+<section id="leavePage" class="hidden">
+  <div class="card page-head"><button class="back" type="button" aria-label="ย้อนกลับ" onclick="goHome()">‹</button><h2>ระบบลางาน</h2></div>
+  <div class="tabs three" role="group" aria-label="เมนูระบบลา">
+    <button type="button" data-ltab="leaveTabQuota" aria-pressed="true" onclick="showLeaveTab('leaveTabQuota')">สิทธิ์ลา</button>
+    <button type="button" data-ltab="leaveTabForm" aria-pressed="false" onclick="showLeaveTab('leaveTabForm')">ยื่นใบลา</button>
+    <button type="button" data-ltab="leaveTabHistory" aria-pressed="false" onclick="showLeaveTab('leaveTabHistory')">ประวัติ</button>
+  </div>
+
+  <div id="leaveTabQuota">
+    <div class="quota-grid" id="quotaGrid"></div>
+    <div class="card panel">
+      <h3 style="margin:0 0 8px;font-size:15px">สรุปการลาของคุณ</h3>
+      <p class="note" style="margin:0 0 12px">กดปุ่มด้านล่างเพื่อเริ่มยื่นใบลาใหม่ พร้อมลายเซ็นอิเล็กทรอนิกส์และแนบเอกสาร</p>
+      <button type="button" class="primary" onclick="showLeaveTab('leaveTabForm')">+ ยื่นคำขอลาใหม่</button>
+    </div>
+  </div>
+
+  <div id="leaveTabForm" hidden>
+    <form class="card" id="leaveForm" onsubmit="submitLeaveForm(event)">
+      <label>ประเภทการลา
+        <select id="leaveType" required>
+          <option value="">เลือกประเภทการลา</option>
+          <option value="AL">ลาพักร้อนประจำปี (AL)</option>
+          <option value="SL">ลาป่วย (SL)</option>
+          <option value="BL">ลากิจ (BL)</option>
+        </select>
+      </label>
+      <div class="two">
+        <label>วันที่เริ่มลา<input id="leaveStart" type="date" required onchange="calcLeaveDuration()"></label>
+        <label>เวลาเริ่ม<input id="leaveStartTime" type="time" value="08:00" required onchange="calcLeaveDuration()"></label>
+      </div>
+      <div class="two">
+        <label>ถึงวันที่<input id="leaveEnd" type="date" required onchange="calcLeaveDuration()"></label>
+        <label>เวลาสิ้นสุด<input id="leaveEndTime" type="time" value="17:00" required onchange="calcLeaveDuration()"></label>
+      </div>
+      <div class="calc-box">
+        <span>รวมระยะเวลาที่ลา</span>
+        <b id="leaveDurationText">0 นาที</b>
+      </div>
+      <label>เหตุผลในการลา<textarea id="leaveReason" placeholder="ระบุเหตุผลในการลา" required></textarea></label>
+      <label>แนบเอกสารประกอบ (ถ้ามี)
+        <input id="leaveDocInput" type="file" accept="image/*" onchange="previewFormDoc(this)">
+        <div id="leaveDocPreview" class="file-preview hidden"></div>
+      </label>
+      <label>ลายมือชื่อพนักงาน (วาดบนช่องด้านล่าง)
+        <div class="sig-wrap"><canvas id="sigCanvas"></canvas></div>
+        <div class="sig-tools">
+          <span id="sigStatus">ยังไม่ได้เซ็นชื่อ</span>
+          <button type="button" class="sig-clear" onclick="clearSignature()"><i class="fas fa-eraser"></i> ล้างลายเซ็น</button>
+        </div>
+      </label>
+      <button class="primary" type="submit">ส่งคำขอลา</button>
+    </form>
+  </div>
+
+  <div id="leaveTabHistory" hidden>
+    <div id="leaveHistoryList"></div>
+  </div>
+</section>
+
+<!-- ===== ระบบขอทำโอที (2 แท็บ: ยื่นคำขอ / ประวัติ) ===== -->
+<section id="otPage" class="hidden">
+  <div class="card page-head"><button class="back" type="button" aria-label="ย้อนกลับ" onclick="goHome()">‹</button><h2>ขอทำโอที</h2></div>
+  <div class="tabs two-tabs" role="group" aria-label="เมนูขอโอที">
+    <button type="button" data-ottab="otTabForm" aria-pressed="true" onclick="showOtTab('otTabForm')">ยื่นคำขอ</button>
+    <button type="button" data-ottab="otTabHistory" aria-pressed="false" onclick="showOtTab('otTabHistory')">ประวัติ</button>
+  </div>
+  <div id="otTabForm">
+    <form class="card" onsubmit="submitOtForm(event)">
+      <label>วันที่ปฏิบัติงาน<input id="otDate" type="date" required></label>
+      <div class="two">
+        <label>เวลาเริ่ม<input id="otStart" type="time" value="17:30" required></label>
+        <label>เวลาสิ้นสุด<input id="otEnd" type="time" value="20:30" required></label>
+      </div>
+      <label>รายละเอียดงาน<textarea id="otReason" placeholder="ระบุงานที่จะดำเนินการ" required></textarea></label>
+      <button class="primary" type="submit">ส่งคำขอโอที</button>
+    </form>
+  </div>
+  <div id="otTabHistory" hidden>
+    <div id="otHistoryList"></div>
+  </div>
+</section>
+
+<!-- ===== ระบบลืมบันทึกเวลา (2 แท็บ: แจ้งแก้ไข / ประวัติ) ===== -->
+<section id="timePage" class="hidden">
+  <div class="card page-head"><button class="back" type="button" aria-label="ย้อนกลับ" onclick="goHome()">‹</button><h2>แจ้งลืมบันทึกเวลา</h2></div>
+  <div class="tabs two-tabs" role="group" aria-label="เมนูแจ้งเวลา">
+    <button type="button" data-ttab="timeTabForm" aria-pressed="true" onclick="showTimeTab('timeTabForm')">แจ้งแก้ไข</button>
+    <button type="button" data-ttab="timeTabHistory" aria-pressed="false" onclick="showTimeTab('timeTabHistory')">ประวัติ</button>
+  </div>
+  <div id="timeTabForm">
+    <form class="card" onsubmit="submitTimeForm(event)">
+      <label>วันที่เกิดรายการ<input id="timeDate" type="date" required></label>
+      <label>ประเภทการแจ้ง
+        <select id="timeType" required>
+          <option value="">เลือกประเภท</option>
+          <option>ลืมบันทึกเวลาเข้า</option>
+          <option>ลืมบันทึกเวลาออก</option>
+          <option>บันทึกเวลาไม่ถูกต้อง</option>
+        </select>
+      </label>
+      <label>เวลาที่ต้องการแจ้ง<input id="timeValue" type="time" required></label>
+      <label>เหตุผล<textarea id="timeReason" placeholder="อธิบายเหตุผลประกอบคำขอ" required></textarea></label>
+      <button class="primary" type="submit">ส่งคำขอแก้ไขเวลา</button>
+    </form>
+  </div>
+  <div id="timeTabHistory" hidden>
+    <div id="timeHistoryList"></div>
+  </div>
+</section>
+
+<!-- ===== โปรไฟล์ & ปรับธีม ===== -->
+<section id="profilePage" class="hidden">
+  <div class="tabs three" role="group" aria-label="หมวดการตั้งค่า">
+    <button type="button" data-tab="tabColor" aria-pressed="true" onclick="showTab('tabColor')">สีธีม</button>
+    <button type="button" data-tab="tabWall" aria-pressed="false" onclick="showTab('tabWall')">พื้นหลัง</button>
+    <button type="button" data-tab="tabCustom" aria-pressed="false" onclick="showTab('tabCustom')">กำหนดเอง</button>
+  </div>
+  <div class="card panel">
+    <div id="tabColor">
+      <span class="label" style="margin-top:0">โทนพื้น</span><div class="swatches" id="tones"></div>
+      <span class="label">สีหลัก</span><div class="swatches" id="accents"></div>
+    </div>
+    <div id="tabWall" hidden>
+      <div class="wall-actions">
+        <button class="primary" type="button" onclick="$('bgFile').click()">เลือกรูปภาพ</button>
+        <button class="ghost" id="bgRemove" type="button" onclick="removeBg()" hidden>ลบรูป</button>
+      </div>
+      <input id="bgFile" type="file" accept="image/*" onchange="pickBg(this)" hidden>
+
+      <label class="custom-row switch-row" for="autoThemeToggle">
+        <span>เลือกสีธีมจากรูปอัตโนมัติ</span>
+        <input type="checkbox" id="autoThemeToggle" class="switch-input" onchange="toggleAutoTheme(this.checked)">
+      </label>
+
+      <label class="custom-row" for="seeThrough"><span>ความโปร่งใส</span><output id="seeText">12%</output></label>
+      <input type="range" id="seeThrough" min="0" max="100" step="1" value="12" oninput="setTheme({see:+this.value})">
+    </div>
+    <div id="tabCustom" hidden>
+      <div class="custom-row"><span>สีหลัก</span><div class="color-ctrl"><input class="hex-in" id="accentHex" maxlength="7" onchange="applyHex('accent',this.value)"><input type="color" id="accentPick" oninput="setTheme({accent:this.value})"></div></div>
+      <div class="custom-row"><span>สีรอง</span><div class="color-ctrl"><input class="hex-in" id="accent2Hex" maxlength="7" onchange="applyHex('accent2',this.value)"><input type="color" id="accent2Pick" oninput="setTheme({accent2:this.value})"></div></div>
+      <div class="custom-row"><span>พื้นหลัง</span><div class="color-ctrl"><input class="hex-in" id="bgHex" maxlength="7" onchange="applyHex('bg',this.value)"><input type="color" id="bgPick" oninput="setTheme({tone:-1,bg:this.value})"></div></div>
+      <div class="custom-row"><span>การ์ด</span><div class="color-ctrl"><input class="hex-in" id="cardHex" maxlength="7" onchange="applyHex('card',this.value)"><input type="color" id="cardPick" oninput="setTheme({tone:-1,card:this.value})"></div></div>
+    </div>
+  </div>
+  <button class="link reset" type="button" onclick="resetTheme()">คืนค่าเริ่มต้น</button>
+</section>
+</main>
+
+<nav aria-label="เมนูหลัก">
+  <button type="button" class="active" data-nav="homePage" onclick="goHome()">หน้าหลัก</button>
+  <button type="button" data-nav="leavePage" onclick="openLeaveHub('leaveTabHistory')">ประวัติลา</button>
+  <button type="button" data-nav="profilePage" onclick="openPage('profilePage')">โปรไฟล์</button>
+</nav>
+</div>
+
+<div class="crop" id="crop" role="dialog" aria-modal="true" hidden>
+  <b>ลากเพื่อจัดตำแหน่ง เลื่อนแถบเพื่อซูม</b>
+  <canvas id="cropView"></canvas>
+  <input id="cropZoom" type="range" min="1" max="4" step="0.01" value="1" oninput="drawCrop()">
+  <div class="actions"><button class="ghost" type="button" onclick="closeCrop()">ยกเลิก</button><button class="primary" type="button" onclick="applyCrop()">ใช้รูปนี้</button></div>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="js/leave.js"></script>
+<script src="js/ot.js"></script>
+<script src="js/time.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
