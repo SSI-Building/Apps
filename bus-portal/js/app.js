@@ -1,9 +1,20 @@
-// ===== ระบบกลาง (app.js) =====
-const LIFF_ID = '2007956727-6V7DrnMD';
-const CURRENT_USER = { empId: "", name: "", position: "", dept: "", userId: "" };
-// เผื่อไฟล์อื่นยังอ้างอิงชื่อ MOCK_USER
-const MOCK_USER = CURRENT_USER;
-let liffProfile = null;
+// ===== ระบบกลาง (app.js) — เชื่อมต่อ LINE LIFF & Google Apps Script =====
+const APP_CONFIG = {
+  LIFF_ID: "2007956727-6V7DrnMD",
+  API: {
+    USER_LOGIN: "https://script.google.com/macros/s/AKfycbwSxcMHSXrDnhvE8XeL4PElr_3P2fCj27_hkXRgBqh8npe0emiLUuubiUWBPezeLrp6_g/exec",
+    ADMIN_LOGIN: "https://script.google.com/macros/s/AKfycbwZdaR0GvIhfCTJBAlOFg7JjmPos84fZCcFGRmGG2iwsOfbzFsDooNn0eX_JU6w6P4vYQ/exec",
+    REGISTER_USER: "https://script.google.com/macros/s/AKfycbwMq4Q9FzB3lMWbRe5nf9sALQzd7Of_Aig6y1UeRNqkGG0fiHH4ZKHotuS__ilr5dEl_A/exec",
+    REGISTER_ADMIN: "https://script.google.com/macros/s/AKfycbzyaJ59p3ftHgGh9IWj625cJ5t6AamOGuSJG_Lf0VfHiYeDeIlpCiPz5DWnCbOR2bLuYw/exec",
+    GET_BALANCE: "https://script.google.com/macros/s/AKfycbxShF5Jl2wbS5DII2tPSxkk9r0XXImMzWpgdAh4R_OjULTi53CI4qD288UMEj5srJXv6Q/exec",
+    SUBMIT_LEAVE: "https://script.google.com/macros/s/AKfycbznpqwGpflZrMGnB0DNsiW8il56Y41txDDFOAaIAUHJKp1eLhJc4sYDPzBN7g1flk0y/exec",
+    LEAVE_HISTORY: "https://script.google.com/macros/s/AKfycbxLFopyAEdfzkDM02dZhp2oD7h0VtaJNlxTvoP4O6cxMsL_mpw3ZR6iiCcZncN3r8N6ng/exec",
+    GET_FILE_BASE64: "https://script.google.com/macros/s/AKfycbzfMQdmiwDMNo34oa5UPzo8vZRw_d3t3rcuwS_HnxBIfxutlgo9jCOpBW4JN5di3YObgQ/exec"
+  }
+};
+
+let currentUser = { empId: "", name: "กำลังโหลด...", position: "-", dept: "-", lineUserId: "", pictureUrl: "" };
+let isLiffReady = false;
 
 const $ = id => document.getElementById(id);
 const val = id => $(id).value;
@@ -20,6 +31,14 @@ function formatDate(d){ if(!d) return '-'; const dt=new Date(d); return isNaN(dt
 function formatMinutes(m){
   const n=Number(m)||0, d=Math.floor(n/480), r=n%480, h=Math.floor(r/60), mm=r%60;
   return [d?`${d} วัน`:'', h?`${h} ชม.`:'', mm?`${mm} นาที`:''].filter(Boolean).join(' ') || '0 นาที';
+}
+
+function showLoading(text = "กำลังดำเนินการ...") {
+  $('loadingText').textContent = text;
+  $('loading-screen').classList.remove('hidden');
+}
+function hideLoading() {
+  $('loading-screen').classList.add('hidden');
 }
 
 function tick(){
@@ -50,39 +69,134 @@ function showTab(id){
   });
 }
 
-// ===== การเชื่อมต่อ LINE LIFF =====
-async function initLiff() {
-  if (typeof liff === 'undefined') {
-    $('employeeName').textContent = 'พนักงาน';
-    $('employeeSub').textContent = 'Employee Portal';
-    return;
+function applyUserUI() {
+  $('employeeName').textContent = currentUser.name || 'พนักงาน';
+  const metaParts = [currentUser.empId, currentUser.position, currentUser.dept].filter(v => v && v !== '-');
+  $('employeeMeta').textContent = metaParts.length ? metaParts.join(' · ') : 'Employee Portal · LINE LIFF';
+  if (currentUser.pictureUrl) {
+    $('userAvatar').innerHTML = `<img src="${currentUser.pictureUrl}" alt="avatar">`;
   }
+}
+
+// ===== เชื่อมต่อ LINE LIFF และตรวจสอบสิทธิ์ =====
+async function initLiffAndAuth() {
   try {
-    await liff.init({ liffId: LIFF_ID });
+    showLoading("กำลังเชื่อมต่อ LINE...");
+    await liff.init({ liffId: APP_CONFIG.LIFF_ID });
+    isLiffReady = true;
+
     if (!liff.isLoggedIn()) {
-      liff.login({ redirectUri: location.href });
+      liff.login();
       return;
     }
-    liffProfile = await liff.getProfile();
-    if (liffProfile) {
-      CURRENT_USER.userId = liffProfile.userId || '';
-      CURRENT_USER.name = liffProfile.displayName || 'พนักงาน';
-      $('employeeName').textContent = CURRENT_USER.name;
-      $('employeeSub').textContent = liff.isInClient() ? 'LINE · Employee Portal' : 'Web · Employee Portal';
-      if (liffProfile.pictureUrl) {
-        const img = $('avatar');
-        img.onload = () => {
-          img.hidden = false;
-          if ($('avatarFallback')) $('avatarFallback').style.display = 'none';
-        };
-        img.src = liffProfile.pictureUrl;
-      }
+
+    const profile = await liff.getProfile();
+    currentUser.lineUserId = profile.userId;
+    currentUser.pictureUrl = profile.pictureUrl || "";
+    currentUser.name = profile.displayName || "พนักงาน";
+    applyUserUI();
+
+    showLoading("กำลังตรวจสอบสิทธิ์ผู้ใช้งาน...");
+    const resp = await fetch(APP_CONFIG.API.USER_LOGIN, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ userId: profile.userId, displayName: profile.displayName })
+    });
+    const res = await resp.json();
+
+    if (res && (res.status === 'success' || res.empId || (res.data && res.data.empId))) {
+      const u = res.data || res.user || res;
+      currentUser.empId = u.empId || u.employeeId || u.id || "";
+      currentUser.name = u.name || u.fullName || profile.displayName;
+      currentUser.position = u.position || "-";
+      currentUser.dept = u.department || u.dept || "-";
+      try { localStorage.setItem('bus_user', JSON.stringify(currentUser)); } catch (e) {}
+      applyUserUI();
+      await refreshPortalData();
+    } else {
+      hideLoading();
+      showRegisterModal(profile);
     }
   } catch (err) {
-    console.warn('LIFF init error:', err);
-    $('employeeName').textContent = 'พนักงาน';
-    $('employeeSub').textContent = 'Employee Portal';
-    showToast('เชื่อม LIFF ไม่สำเร็จ: ' + (err.message || err));
+    console.error("LIFF / Auth error:", err);
+    hideLoading();
+    // กรณีเปิดทดสอบนอก LINE หรือ API ยังไม่ตอบกลับ ให้ลองโหลด cache
+    try {
+      const cached = JSON.parse(localStorage.getItem('bus_user') || 'null');
+      if (cached && cached.empId) {
+        currentUser = cached;
+        applyUserUI();
+      }
+    } catch (e) {}
+    showToast("ไม่สามารถเชื่อมต่อ LIFF ได้ กรุณาเปิดผ่าน LINE");
+  }
+}
+
+function showRegisterModal(profile) {
+  Swal.fire({
+    title: 'ลงทะเบียนพนักงาน',
+    html: `
+      <div style="text-align:left;font-size:13px">
+        <p style="margin-top:0;color:#94a3b8">ไม่พบข้อมูลพนักงานสำหรับบัญชี LINE นี้ กรุณากรอกข้อมูลเพื่อลงทะเบียน</p>
+        <label style="margin-bottom:8px">รหัสพนักงาน<input id="regEmpId" placeholder="เช่น P1024"></label>
+        <label style="margin-bottom:8px">ชื่อ-นามสกุล<input id="regName" value="${escapeHtml(profile.displayName || '')}"></label>
+        <label style="margin-bottom:8px">ตำแหน่ง<input id="regPosition" placeholder="เช่น วิศวกรโยธา"></label>
+        <label style="margin-bottom:0">แผนก<input id="regDept" placeholder="เช่น ซ่อมบำรุง"></label>
+      </div>
+    `,
+    allowOutsideClick: false,
+    confirmButtonText: 'ลงทะเบียน',
+    confirmButtonColor: '#3ddc97',
+    preConfirm: () => {
+      const empId = $('regEmpId').value.trim();
+      const name = $('regName').value.trim();
+      const position = $('regPosition').value.trim();
+      const dept = $('regDept').value.trim();
+      if (!empId || !name) {
+        Swal.showValidationMessage('กรุณากรอกรหัสพนักงานและชื่อ-นามสกุล');
+        return false;
+      }
+      return { empId, name, position, dept };
+    }
+  }).then(async result => {
+    if (!result.isConfirmed) return;
+    try {
+      showLoading("กำลังบันทึกการลงทะเบียน...");
+      const payload = {
+        userId: profile.userId,
+        displayName: profile.displayName,
+        ...result.value
+      };
+      const resp = await fetch(APP_CONFIG.API.REGISTER_USER, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(payload)
+      });
+      await resp.json().catch(() => ({}));
+      currentUser = { ...currentUser, ...result.value };
+      try { localStorage.setItem('bus_user', JSON.stringify(currentUser)); } catch (e) {}
+      applyUserUI();
+      showToast("ลงทะเบียนสำเร็จ");
+      await refreshPortalData();
+    } catch (e) {
+      hideLoading();
+      Swal.fire('เกิดข้อผิดพลาด', 'ไม่สามารถลงทะเบียนได้ในขณะนี้', 'error');
+    }
+  });
+}
+
+async function refreshPortalData() {
+  if (!currentUser.empId) return;
+  showLoading("กำลังโหลดข้อมูล...");
+  try {
+    await Promise.allSettled([
+      fetchLeaveBalance(),
+      fetchLeaveHistory()
+    ]);
+    renderRecentAll();
+    showToast("อัปเดตข้อมูลล่าสุดแล้ว");
+  } finally {
+    hideLoading();
   }
 }
 
@@ -128,7 +242,7 @@ $('menu').innerHTML = [
   ['time','ลืมบันทึกเวลา','แจ้งแก้ไข · ประวัติ',"openTimeHub('timeTabForm')"]
 ].map(([t,n,d,fn]) => `<button type="button" class="row ${t}" onclick="${fn}"><span class="ico">${ICONS[t]}</span><span class="grow"><b>${n}</b><small>${d}</small></span></button>`).join('');
 
-// ===== ระบบ Theme & Background =====
+// ===== ระบบ Theme & Background (ต้นแบบ Glass) =====
 const BG_KEY='portal-bg',THEME_KEY='portal-theme',AUTO_THEME_KEY='portal-auto-theme';
 const DEFAULT={accent:'#3ddc97',accent2:'#c6f36b',tone:0,bg:'#0c1210',card:'#17211d',see:12};
 const ACCENTS=[['#3ddc97','เขียว'],['#60a5fa','ฟ้า'],['#a78bfa','ม่วง'],['#f472b6','ชมพู'],['#fb923c','ส้ม'],['#facc15','เหลือง']];
@@ -352,4 +466,4 @@ renderLeave();
 renderOt();
 renderTime();
 renderRecentAll();
-initLiff();
+initLiffAndAuth();

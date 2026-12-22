@@ -27,7 +27,7 @@ function submitTimeForm(e){
   e.target.reset();
   showTimeTab('timeTabHistory');
   renderRecentAll();
-  showToast('ส่งคำขอแก้ไขเวลาสำเร็จ (โหมดทดสอบ)');
+  showToast('ส่งคำขอแก้ไขเวลาสำเร็จ (ยังไม่เชื่อม API เวลา)');
 }
 
 function renderTime(){
