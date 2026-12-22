@@ -1,5 +1,9 @@
 // ===== ระบบกลาง (app.js) =====
-const MOCK_USER = { empId: "P1024", name: "คุณพนักงาน (ทดสอบ)", position: "วิศวกรโยธา", dept: "ซ่อมบำรุง" };
+const LIFF_ID = '2007956727-6V7DrnMD';
+const CURRENT_USER = { empId: "", name: "", position: "", dept: "", userId: "" };
+// เผื่อไฟล์อื่นยังอ้างอิงชื่อ MOCK_USER
+const MOCK_USER = CURRENT_USER;
+let liffProfile = null;
 
 const $ = id => document.getElementById(id);
 const val = id => $(id).value;
@@ -46,6 +50,42 @@ function showTab(id){
   });
 }
 
+// ===== การเชื่อมต่อ LINE LIFF =====
+async function initLiff() {
+  if (typeof liff === 'undefined') {
+    $('employeeName').textContent = 'พนักงาน';
+    $('employeeSub').textContent = 'Employee Portal';
+    return;
+  }
+  try {
+    await liff.init({ liffId: LIFF_ID });
+    if (!liff.isLoggedIn()) {
+      liff.login({ redirectUri: location.href });
+      return;
+    }
+    liffProfile = await liff.getProfile();
+    if (liffProfile) {
+      CURRENT_USER.userId = liffProfile.userId || '';
+      CURRENT_USER.name = liffProfile.displayName || 'พนักงาน';
+      $('employeeName').textContent = CURRENT_USER.name;
+      $('employeeSub').textContent = liff.isInClient() ? 'LINE · Employee Portal' : 'Web · Employee Portal';
+      if (liffProfile.pictureUrl) {
+        const img = $('avatar');
+        img.onload = () => {
+          img.hidden = false;
+          if ($('avatarFallback')) $('avatarFallback').style.display = 'none';
+        };
+        img.src = liffProfile.pictureUrl;
+      }
+    }
+  } catch (err) {
+    console.warn('LIFF init error:', err);
+    $('employeeName').textContent = 'พนักงาน';
+    $('employeeSub').textContent = 'Employee Portal';
+    showToast('เชื่อม LIFF ไม่สำเร็จ: ' + (err.message || err));
+  }
+}
+
 // หน้าหลัก: รวมทุกคำขอแบบย่อ แตะแล้วเด้งไปที่ประวัติของระบบนั้นๆ
 function renderRecentAll(){
   const stBadge = s => s==='approved'?['อนุมัติแล้ว','approved']:s==='rejected'?['ไม่อนุมัติ','rejected']:['รออนุมัติ','pending'];
@@ -88,7 +128,7 @@ $('menu').innerHTML = [
   ['time','ลืมบันทึกเวลา','แจ้งแก้ไข · ประวัติ',"openTimeHub('timeTabForm')"]
 ].map(([t,n,d,fn]) => `<button type="button" class="row ${t}" onclick="${fn}"><span class="ico">${ICONS[t]}</span><span class="grow"><b>${n}</b><small>${d}</small></span></button>`).join('');
 
-// ===== ระบบ Theme & Background (ต้นแบบ Glass) =====
+// ===== ระบบ Theme & Background =====
 const BG_KEY='portal-bg',THEME_KEY='portal-theme',AUTO_THEME_KEY='portal-auto-theme';
 const DEFAULT={accent:'#3ddc97',accent2:'#c6f36b',tone:0,bg:'#0c1210',card:'#17211d',see:12};
 const ACCENTS=[['#3ddc97','เขียว'],['#60a5fa','ฟ้า'],['#a78bfa','ม่วง'],['#f472b6','ชมพู'],['#fb923c','ส้ม'],['#facc15','เหลือง']];
@@ -312,3 +352,4 @@ renderLeave();
 renderOt();
 renderTime();
 renderRecentAll();
+initLiff();
