@@ -1,9 +1,19 @@
 // ===== โมดูลระบบลางาน & ประวัติการลา (js/leave.js) =====
 const HISTORY_WEB_APP_URL = "https://script.google.com/macros/s/AKfycbxLFopyAEdfzkDM02dZhp2oD7h0VtaJNlxTvoP4O6cxMsL_mpw3ZR6iiCcZncN3r8N6ng/exec";
 const FILE_PROXY_API_URL = "https://script.google.com/macros/s/AKfycbzfMQdmiwDMNo34oa5UPzo8vZRw_d3t3rcuwS_HnxBIfxutlgo9jCOpBW4JN5di3YObgQ/exec";
-const RETURN_LIFF_URL = (typeof MY_LIFF_ID !== "undefined" && MY_LIFF_ID)
+const BASE_RETURN_LIFF_URL = (typeof MY_LIFF_ID !== "undefined" && MY_LIFF_ID)
   ? `https://liff.line.me/${MY_LIFF_ID}`
   : "https://liff.line.me/2007956727-6V7DrnMD";
+
+// ฟังก์ชันสร้างลิงก์กลับเข้า LINE พร้อมสั่งเปิดหน้าประวัติการลาอัตโนมัติ
+function getReturnLineUrl(empId = "") {
+  const params = new URLSearchParams({
+    tab: "leaveTabHistory",
+    autoLogin: "1"
+  });
+  if (empId) params.set("empId", empId);
+  return `${BASE_RETURN_LIFF_URL}?${params.toString()}`;
+}
 
 const leaveQuota = {
   AL: { label: "พักร้อน (AL)", total: 10, used: 2 },
@@ -914,7 +924,7 @@ async function checkAutoDownloadMode() {
       });
     }
 
-    window.location.href = RETURN_LIFF_URL;
+    window.location.href = getReturnLineUrl(empId);
   } catch (err) {
     forceHideLoading();
     await Swal.fire({
@@ -924,14 +934,39 @@ async function checkAutoDownloadMode() {
       confirmButtonText: "กลับเข้าแอป LINE",
       confirmButtonColor: "#06C755"
     });
-    window.location.href = RETURN_LIFF_URL;
+    window.location.href = getReturnLineUrl(empId);
   } finally {
     forceHideLoading();
   }
   return true;
 }
 
-// เรียกทำงานอัตโนมัติถ้าเปิดลิงก์ที่มีพารามิเตอร์ downloadPdf หรือ sharePdf
-document.addEventListener('DOMContentLoaded', () => {
-  checkAutoDownloadMode();
+// ตรวจสอบว่ากลับมาจากหน้าดาวน์โหลด PDF หรือไม่
+function checkReturnFromPdf() {
+  const params = new URLSearchParams(window.location.search);
+  const isAutoLogin = params.get("autoLogin") === "1";
+  const targetTab = params.get("tab");
+  const empIdFromUrl = params.get("empId");
+
+  if (!isAutoLogin && !targetTab) return;
+
+  if (empIdFromUrl) {
+    localStorage.setItem("empId", empIdFromUrl);
+  }
+
+  if ($("authScreen")) $("authScreen").classList.add("hidden");
+  if ($("mainApp")) $("mainApp").classList.remove("hidden");
+
+  if (targetTab === "leaveTabHistory") {
+    showLeaveTab("leaveTabHistory");
+  }
+}
+
+// เรียกทำงานอัตโนมัติ
+document.addEventListener("DOMContentLoaded", () => {
+  checkAutoDownloadMode().then((handled) => {
+    if (!handled) {
+      checkReturnFromPdf();
+    }
+  });
 });
