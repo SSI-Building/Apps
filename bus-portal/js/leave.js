@@ -98,22 +98,52 @@ function previewFormDoc(input){
   reader.readAsDataURL(file);
 }
 
+// ===== ระบบลายมือชื่อ (ป้องกันลายเซ็นหายเมื่อ Resize บนคอมและมือถือ) =====
 function initSignaturePad(){
   const sigCanvas = $('sigCanvas');
   if(!sigCanvas) return;
+  sigCanvas.style.touchAction = 'none'; // ป้องกันหน้าจอเลื่อนตอนใช้นิ้วเซ็น
   const sigCtx = sigCanvas.getContext('2d');
-  const pos = e => { const r = sigCanvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
-  sigCanvas.onpointerdown = e => {
-    drawing = true; sigCanvas.setPointerCapture(e.pointerId);
-    const p = pos(e); sigCtx.beginPath(); sigCtx.moveTo(p.x,p.y);
+  const pos = e => {
+    const r = sigCanvas.getBoundingClientRect();
+    const clientX = e.clientX !== undefined ? e.clientX : (e.touches && e.touches[0] ? e.touches[0].clientX : 0);
+    const clientY = e.clientY !== undefined ? e.clientY : (e.touches && e.touches[0] ? e.touches[0].clientY : 0);
+    return {
+      x: (clientX - r.left) * (sigCanvas.width / r.width),
+      y: (clientY - r.top) * (sigCanvas.height / r.height)
+    };
   };
-  sigCanvas.onpointermove = e => {
-    if(!drawing) return;
-    const p = pos(e); sigCtx.lineTo(p.x,p.y); sigCtx.stroke();
+
+  const startDraw = e => {
+    drawing = true;
+    if (sigCanvas.setPointerCapture && e.pointerId !== undefined) {
+      try { sigCanvas.setPointerCapture(e.pointerId); } catch (err) {}
+    }
+    const p = pos(e);
+    sigCtx.beginPath();
+    sigCtx.moveTo(p.x, p.y);
+    sigCtx.lineTo(p.x, p.y); // รองรับการจิ้มจุดเดียว
+    sigCtx.stroke();
     sigDirty = true;
     if ($('sigStatus')) $('sigStatus').textContent = 'เซ็นชื่อแล้ว ✓';
   };
-  sigCanvas.onpointerup = sigCanvas.onpointercancel = () => drawing = false;
+
+  const moveDraw = e => {
+    if (!drawing) return;
+    const p = pos(e);
+    sigCtx.lineTo(p.x, p.y);
+    sigCtx.stroke();
+    sigDirty = true;
+    if ($('sigStatus')) $('sigStatus').textContent = 'เซ็นชื่อแล้ว ✓';
+  };
+
+  const endDraw = () => {
+    drawing = false;
+  };
+
+  sigCanvas.onpointerdown = startDraw;
+  sigCanvas.onpointermove = moveDraw;
+  sigCanvas.onpointerup = sigCanvas.onpointercancel = endDraw;
 }
 
 function resizeSigCanvas(){
@@ -121,9 +151,43 @@ function resizeSigCanvas(){
   if(!sigCanvas) return;
   const rect = sigCanvas.getBoundingClientRect();
   if(!rect.width) return;
-  sigCanvas.width = rect.width; sigCanvas.height = 150;
+
+  const targetW = Math.round(rect.width);
+  const targetH = 150;
+
+  // ถ้าขนาดเท่าเดิมอยู่แล้ว ไม่ต้องล้าง canvas (ป้องกันลายเซ็นหายบนคอม)
+  if (sigCanvas.width === targetW && sigCanvas.height === targetH) {
+    const sigCtx = sigCanvas.getContext('2d');
+    sigCtx.lineWidth = 2.5;
+    sigCtx.lineCap = 'round';
+    sigCtx.lineJoin = 'round';
+    sigCtx.strokeStyle = '#073b2e';
+    return;
+  }
+
+  // ถ้ามีการเซ็นไว้แล้ว ให้เซฟภาพเก็บไว้ก่อนปรับขนาด
+  let backupData = null;
+  if (sigDirty && sigCanvas.width > 0 && sigCanvas.height > 0) {
+    try { backupData = sigCanvas.toDataURL('image/png'); } catch (e) {}
+  }
+
+  sigCanvas.width = targetW;
+  sigCanvas.height = targetH;
+
   const sigCtx = sigCanvas.getContext('2d');
-  sigCtx.lineWidth = 2.5; sigCtx.lineCap = 'round'; sigCtx.strokeStyle = '#073b2e';
+  sigCtx.lineWidth = 2.5;
+  sigCtx.lineCap = 'round';
+  sigCtx.lineJoin = 'round';
+  sigCtx.strokeStyle = '#073b2e';
+
+  // วาดลายเซ็นเดิมกลับคืนมา
+  if (backupData) {
+    const img = new Image();
+    img.onload = () => {
+      sigCtx.drawImage(img, 0, 0, targetW, targetH);
+    };
+    img.src = backupData;
+  }
 }
 
 function clearSignature(){
@@ -170,7 +234,7 @@ async function submitLeaveForm(e){
       slNoticeHtml = `
         <div style="margin-top:8px;padding:8px 10px;border-radius:8px;background:#fff3cd;color:#856404;font-size:13px;">
           <i class="fas fa-exclamation-triangle"></i> <b>แจ้งเตือน:</b> คุณใช้สิทธิ์ลาป่วยได้เงิน (SL1) อนุมัติครบ N3 แล้ว 10 วัน<br>
-          ใบลานี้จะถูกบันทึกเป็น <b>ลาป่วยไม่ได้เงิน (SL2)</b>
+          ใบลานี้จะถูกบันทึกเป็น <b>ลาป่วยไม่ได้เงิน (SL2)</b> (ไม่ต้องแนบเอกสาร)
         </div>`;
     } else if (hasDoc === 'มี') {
       finalLeaveType = 'SL1';
@@ -183,12 +247,12 @@ async function submitLeaveForm(e){
     }
   }
 
-  // บังคับแนบเอกสารเมื่อประเภทการลาสุดท้ายเป็น SL2
-  if (finalLeaveType === 'SL2' && hasDoc !== 'มี') {
+  // บังคับแนบเอกสารเฉพาะ SL1 เท่านั้น (SL2 ไม่ต้องแนบเพราะไม่ได้เงิน)
+  if (finalLeaveType === 'SL1' && hasDoc !== 'มี') {
     return Swal.fire({
       icon: 'warning',
       title: 'จำเป็นต้องแนบเอกสาร',
-      text: 'การลาป่วยไม่ได้เงิน (SL2) จำเป็นต้องแนบเอกสารประกอบการลา (เช่น ใบรับรองแพทย์) ก่อนกดส่งครับ',
+      text: 'การลาป่วยได้เงิน (SL1) จำเป็นต้องแนบเอกสารประกอบการลา (เช่น ใบรับรองแพทย์) ก่อนกดส่งครับ',
       confirmButtonColor: '#1994b6'
     });
   }
