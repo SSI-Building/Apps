@@ -61,7 +61,10 @@ function showAuthTab(id){
 
 function showLoading(show, text='กำลังดำเนินการ...'){
   if ($('loadingText')) $('loadingText').textContent = text;
-  if ($('loading-screen')) $('loading-screen').classList.toggle('hidden', !show);
+  if ($('loading-screen')) {
+    $('loading-screen').classList.toggle('hidden', !show);
+    $('loading-screen').style.display = show ? 'flex' : 'none';
+  }
 }
 
 function enterApp(user){
@@ -110,7 +113,8 @@ async function loginWithLine(role){
   try {
     await liff.init({ liffId: AUTH_CONFIG.LIFF_ID });
     if (!liff.isLoggedIn()) {
-      liff.login({ redirectUri: `https://liff.line.me/${AUTH_CONFIG.LIFF_ID}` });
+      // ไม่ส่ง redirectUri ที่อาจไม่ตรงกับ Endpoint ใน LINE Developers Console
+      liff.login();
       return;
     }
 
@@ -173,6 +177,7 @@ async function loginWithLine(role){
     Swal.fire('เกิดข้อผิดพลาด', `ไม่สามารถเชื่อมต่อ LINE Login (${role}) ได้`, 'error');
   } finally {
     showLoading(false);
+    if (typeof forceHideLoading === 'function') forceHideLoading();
   }
 }
 
@@ -229,14 +234,15 @@ async function submitRegister(e, role){
     Swal.fire('เกิดข้อผิดพลาด', 'ไม่สามารถส่งข้อมูลลงทะเบียนได้', 'error');
   } finally {
     showLoading(false);
+    if (typeof forceHideLoading === 'function') forceHideLoading();
   }
 }
 
-// 4. ออกจากระบบ -> ล้างข้อมูลทั้งหมดและกลับไปหน้าแรกล็อกอินทันที
+// 4. ออกจากระบบ -> ล้างข้อมูลทั้งหมดและกลับไปหน้าล็อกอินของแอป (ไม่ยิง liff.login ซ้อนจนเกิด 400)
 function handleLogout(){
   Swal.fire({
     title: 'ออกจากระบบ?',
-    text: 'ระบบจะออกจากระบบและเปิดหน้าล็อกอินใหม่ทันที',
+    text: 'ระบบจะล้างเซสชันและกลับไปหน้าล็อกอิน',
     showCancelButton: true,
     confirmButtonText: 'ออกจากระบบ',
     cancelButtonText: 'ยกเลิก',
@@ -259,25 +265,23 @@ function handleLogout(){
     MOCK_USER = { empId: "-", name: "พนักงาน", position: "-", dept: "-", role: "user" };
     pendingLineUserId = '';
 
-    const cleanUrl = window.location.href.split("?")[0].split("#")[0];
-    const liffUrl = `https://liff.line.me/${AUTH_CONFIG.LIFF_ID}`;
-
     try {
       if (typeof liff !== 'undefined') {
         if (liff.ready) await liff.ready;
         if (liff.isLoggedIn && liff.isLoggedIn() && typeof liff.logout === 'function') {
           liff.logout();
         }
-        if (typeof liff.login === 'function') {
-          liff.login({ redirectUri: liffUrl });
-          return;
-        }
       }
     } catch (e) {
-      console.warn('LIFF logout/login error:', e);
+      console.warn('LIFF logout error:', e);
     }
 
-    window.location.replace(cleanUrl);
+    if ($('mainApp')) $('mainApp').classList.add('hidden');
+    if ($('authScreen')) $('authScreen').classList.remove('hidden');
+    switchAuthView('authLoginView');
+    showLoading(false);
+    if (typeof forceHideLoading === 'function') forceHideLoading();
+    showToast('ออกจากระบบแล้ว');
   });
 }
 
@@ -290,9 +294,11 @@ function checkAuthSession(){
       return;
     }
   } catch(e){}
-  $('mainApp').classList.add('hidden');
-  $('authScreen').classList.remove('hidden');
+  if ($('mainApp')) $('mainApp').classList.add('hidden');
+  if ($('authScreen')) $('authScreen').classList.remove('hidden');
   switchAuthView('authLoginView');
+  showLoading(false);
+  if (typeof forceHideLoading === 'function') forceHideLoading();
 }
 
 // ===== ระบบลาออนไลน์ (เชื่อมต่อสิทธิ์จริง + คำนวณเวลา + ย่อรูป + ส่งข้อมูลจริง) =====
@@ -504,6 +510,7 @@ async function submitLeaveRequestToGAS(leaveData) {
     return false;
   } finally {
     showLoading(false);
+    if (typeof forceHideLoading === 'function') forceHideLoading();
   }
 }
 
