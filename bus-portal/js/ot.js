@@ -6,23 +6,12 @@ let isOtHistoryLoaded = false;
 let isFetchingOtHistory = false;
 
 function showOtTab(id) {
-  const buttons = document.querySelectorAll('[data-ottab], #otPage [data-tab], [data-tab^="otTab"]');
-  buttons.forEach(b => {
-    const targetId = b.dataset.otab || b.dataset.tab;
-    const on = targetId === id;
+  document.querySelectorAll('[data-ottab]').forEach(b => {
+    const on = b.dataset.ottab === id;
     b.setAttribute('aria-pressed', String(on));
-    b.setAttribute('aria-selected', String(on));
-    b.classList.toggle('active', on);
-    const panel = $(targetId);
+    const panel = $(b.dataset.ottab);
     if (panel) panel.hidden = !on;
   });
-
-  const formPanel = $('otTabForm');
-  const histPanel = $('otTabHistory');
-  if (formPanel && histPanel && id !== 'otTabForm' && id !== 'otTabHistory') {
-    formPanel.hidden = true;
-    histPanel.hidden = false;
-  }
 
   if (id === 'otTabHistory') {
     renderOt();
