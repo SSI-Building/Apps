@@ -214,14 +214,14 @@ nav .active{background:var(--brand);color:var(--brand-ink);text-shadow:none}
 .app {
   display: flex;
   flex-direction: column;
-  height: 100dvh;            /* ล็อคความสูงเต็มจอพอดี */
-  overflow: hidden;          /* ไม่ให้ตัวแอปทั้งหน้าเลื่อน */
-  padding-bottom: calc(86px + env(safe-area-inset-bottom)); /* เว้นที่ว่างให้เมนูด้านล่าง */
+  height: 100dvh;
+  overflow: hidden;
+  padding-bottom: calc(86px + env(safe-area-inset-bottom));
 }
 
 main {
   flex: 1;
-  min-height: 0;             /* สำคัญมาก เพื่อให้ flex child เลื่อน (scroll) ได้ */
+  min-height: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -239,14 +239,13 @@ main {
 #recentList {
   flex: 1;
   min-height: 0;
-  overflow-y: auto;          /* เปิดสกอร์บาร์แนวตั้งเฉพาะตรงรายการล่าสุด */
-  padding-bottom: 12px;      /* เผื่อระยะด้านล่างการ์ดใบสุดท้าย */
+  overflow-y: auto;
+  padding-bottom: 12px;
   -webkit-overflow-scrolling: touch;
   scrollbar-width: thin;
   scrollbar-color: var(--brand) transparent;
 }
 
-/* ตกแต่งสกอร์บาร์ (Chrome / Safari / Edge) */
 #recentList::-webkit-scrollbar {
   width: 5px;
 }
