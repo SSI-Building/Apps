@@ -24,7 +24,6 @@ function openExternalBrowserUrl(url) {
   try {
     if (typeof liff !== "undefined" && liff.isInClient && liff.isInClient() && typeof liff.openWindow === "function") {
       liff.openWindow({ url, external: true });
-      // เผื่อบางเครื่องที่ LIFF ไม่ยอมเปิดหน้าต่างใหม่ ให้เด้งต่อในอีก 1.2 วิ
       setTimeout(() => {
         if (!document.hidden) window.location.assign(url);
       }, 1200);
@@ -929,6 +928,7 @@ async function shareModal(idx) {
     confirmButtonColor: '#1994b6',
     denyButtonColor: '#06C755'
   });
+
   if (res.isConfirmed) {
     const isInLineApp =
       (typeof liff !== "undefined" && liff.isInClient && liff.isInClient()) ||
@@ -946,33 +946,106 @@ async function shareModal(idx) {
       return;
     }
     printRow(idx);
-  } else if (res.isDenied) {
-    if (typeof liff === "undefined" || !liff.isApiAvailable("shareTargetPicker")) {
-      return Swal.fire({ icon: "warning", title: "ยังไม่เปิด Share Target Picker" });
-    }
-    const baseUrl = window.location.href.split("?")[0].split("#")[0];
-    const directPdfUrl = `${baseUrl}?downloadPdf=1&empId=${encodeURIComponent(rowData[0]||"")}&uuid=${encodeURIComponent(rowData[19]||"")}&ct=${encodeURIComponent(rowData[11]||"")}&openExternalBrowser=1`;
-    await liff.shareTargetPicker([{
-      type: "flex",
-      altText: `ใบลาหยุดงาน - ${rowData[1] || ""} (${leaveTypeName(rowData[4])})`,
-      contents: {
-        type: "bubble",
-        header: { type: "box", layout: "vertical", backgroundColor: "#1994b6", contents: [
-          { type: "text", text: "📄 เอกสารใบลาหยุดงาน", color: "#ffffff", weight: "bold", size: "md" },
-          { type: "text", text: `${rowData[1] || "-"} (${rowData[0] || "-"})`, color: "#e0f7fa", size: "sm" }
-        ]},
-        body: { type: "box", layout: "vertical", spacing: "sm", contents: [
-          { type: "text", text: leaveTypeName(rowData[4]), weight: "bold", size: "lg" },
-          { type: "text", text: `ตั้งแต่: ${formatDate(rowData[5])} (${rowData[6]||'-'})`, size: "xs" },
-          { type: "text", text: `ถึง: ${formatDate(rowData[7])} (${rowData[8]||'-'})`, size: "xs" },
-          { type: "text", text: `รวม: ${formatMinutes(rowData[9])}`, size: "xs", weight: "bold" }
-        ]},
-        footer: { type: "box", layout: "vertical", contents: [
-          { type: "button", style: "primary", color: "#36a761", action: { type: "uri", label: "📥 ดาวน์โหลด PDF", uri: directPdfUrl } }
-        ]}
-      }
-    }]);
+    return;
   }
+
+  if (!res.isDenied) return;
+
+  const baseUrl = window.location.href.split("?")[0].split("#")[0];
+  const directPdfUrl = `${baseUrl}?downloadPdf=1&empId=${encodeURIComponent(rowData[0] || "")}&uuid=${encodeURIComponent(rowData[19] || "")}&ct=${encodeURIComponent(rowData[11] || "")}&openExternalBrowser=1`;
+  const summaryText = `📄 ใบลาหยุดงาน - ${rowData[1] || "-"} (${rowData[0] || "-"})\nประเภท: ${leaveTypeName(rowData[4])}\nตั้งแต่: ${formatDate(rowData[5])} (${rowData[6] || "-"})\nถึง: ${formatDate(rowData[7])} (${rowData[8] || "-"})\nรวม: ${formatMinutes(rowData[9])}\nลิงก์ดาวน์โหลด PDF: ${directPdfUrl}`;
+
+  if (typeof liff === "undefined") {
+    return Swal.fire({ icon: "warning", title: "ไม่พบ LIFF SDK", text: "ฟีเจอร์ส่งการ์ดใช้ได้เฉพาะใน LINE ครับ" });
+  }
+
+  // ลองส่งผ่าน Share Target Picker ก่อน (มี try/catch กันเงียบ)
+  let pickerAvailable = false;
+  try {
+    pickerAvailable = typeof liff.isApiAvailable === "function" && liff.isApiAvailable("shareTargetPicker");
+  } catch (e) {
+    pickerAvailable = false;
+  }
+
+  if (pickerAvailable) {
+    try {
+      const pickerRes = await liff.shareTargetPicker([{
+        type: "flex",
+        altText: `ใบลาหยุดงาน - ${rowData[1] || ""} (${leaveTypeName(rowData[4])})`,
+        contents: {
+          type: "bubble",
+          header: {
+            type: "box",
+            layout: "vertical",
+            backgroundColor: "#1994b6",
+            contents: [
+              { type: "text", text: "📄 เอกสารใบลาหยุดงาน", color: "#ffffff", weight: "bold", size: "md" },
+              { type: "text", text: `${rowData[1] || "-"} (${rowData[0] || "-"})`, color: "#e0f7fa", size: "sm" }
+            ]
+          },
+          body: {
+            type: "box",
+            layout: "vertical",
+            spacing: "sm",
+            contents: [
+              { type: "text", text: leaveTypeName(rowData[4]), weight: "bold", size: "lg" },
+              { type: "text", text: `ตั้งแต่: ${formatDate(rowData[5])} (${rowData[6] || "-"})`, size: "xs" },
+              { type: "text", text: `ถึง: ${formatDate(rowData[7])} (${rowData[8] || "-"})`, size: "xs" },
+              { type: "text", text: `รวม: ${formatMinutes(rowData[9])}`, size: "xs", weight: "bold" }
+            ]
+          },
+          footer: {
+            type: "box",
+            layout: "vertical",
+            contents: [
+              { type: "button", style: "primary", color: "#36a761", action: { type: "uri", label: "📥 ดาวน์โหลด PDF", uri: directPdfUrl } }
+            ]
+          }
+        }
+      }]);
+      if (pickerRes) {
+        if (typeof showToast === "function") showToast("ส่งการ์ดใน LINE เรียบร้อยแล้ว");
+      }
+      return;
+    } catch (err) {
+      console.warn("shareTargetPicker failed:", err);
+    }
+  }
+
+  // สำรอง 1: ส่งเป็นข้อความในห้องแชทปัจจุบัน (ถ้าอยู่ใน LINE Client)
+  try {
+    if (liff.isInClient && liff.isInClient() && typeof liff.sendMessages === "function") {
+      await liff.sendMessages([{ type: "text", text: summaryText }]);
+      await Swal.fire({
+        icon: "success",
+        title: "ส่งข้อมูลใบลาในแชทแล้ว",
+        text: "บัญชีนี้ยังไม่เปิด Share Target Picker ระบบจึงส่งสรุปและลิงก์ PDF เข้าห้องแชทให้แทนครับ",
+        confirmButtonColor: "#06C755"
+      });
+      return;
+    }
+  } catch (err) {
+    console.warn("sendMessages fallback failed:", err);
+  }
+
+  // สำรอง 2: คัดลอกข้อความ/ลิงก์ให้วางส่งเอง
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(summaryText);
+    }
+  } catch (e) {}
+
+  await Swal.fire({
+    icon: "info",
+    title: "ไม่สามารถเปิดหน้าต่างเลือกผู้รับได้",
+    html: `<div style="text-align:left;font-size:13px;white-space:pre-line">${escapeHtml(summaryText)}</div><div style="margin-top:8px;color:#36a761;font-size:12px;">คัดลอกข้อความและลิงก์ไว้ให้แล้วครับ</div>`,
+    confirmButtonText: "เปิดลิงก์ PDF",
+    showCancelButton: true,
+    cancelButtonText: "ปิด",
+    confirmButtonColor: "#1994b6"
+  }).then((r) => {
+    if (r.isConfirmed) openExternalBrowserUrl(directPdfUrl);
+  });
 }
 
 // ===== ดักจับโหมดดาวน์โหลด PDF / แชร์ PDF บนเบราว์เซอร์นอก (ไม่ให้เด้งไปหน้า Login) =====
