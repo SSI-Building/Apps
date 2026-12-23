@@ -864,23 +864,55 @@ async function checkAutoDownloadMode() {
     if (isShare) {
       const pdfBlob = doc.output("blob");
       const pdfFile = new File([pdfBlob], fileName, { type: "application/pdf" });
+
       if (navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
-        await navigator.share({ files: [pdfFile], title: fileName });
+        await Swal.fire({
+          icon: "success",
+          title: `เตรียมไฟล์ ${fileName} พร้อมส่งแล้ว`,
+          text: "แตะปุ่มด้านล่าง แล้วเลือกแอป LINE เพื่อส่งไฟล์ .pdf ให้ผู้รับได้เลยครับ",
+          confirmButtonText: '<i class="fab fa-line"></i> เลือกผู้รับใน LINE',
+          confirmButtonColor: "#06C755",
+          showCancelButton: true,
+          cancelButtonText: "ดาวน์โหลดลงเครื่อง",
+          allowOutsideClick: false,
+          preConfirm: async () => {
+            try {
+              await navigator.share({ files: [pdfFile], title: fileName });
+              return true;
+            } catch (shareErr) {
+              if (shareErr.name !== "AbortError") {
+                Swal.showValidationMessage("ไม่สามารถเปิดหน้าต่างแชร์ได้: " + shareErr.message);
+              }
+              return false;
+            }
+          }
+        }).then((result) => {
+          if (result.dismiss === Swal.DismissReason.cancel) {
+            doc.save(fileName);
+          }
+        });
       } else {
         doc.save(fileName);
+        await Swal.fire({
+          icon: "success",
+          title: "ดาวน์โหลดเรียบร้อย",
+          text: `ไฟล์ ${fileName} ถูกบันทึกลงเครื่องแล้ว`,
+          confirmButtonText: "กลับเข้าแอป LINE",
+          confirmButtonColor: "#06C755",
+          allowOutsideClick: false
+        });
       }
     } else {
       doc.save(fileName);
+      await Swal.fire({
+        icon: "success",
+        title: "เตรียมไฟล์เรียบร้อย",
+        text: `ไฟล์ ${fileName} พร้อมใช้งานแล้ว`,
+        confirmButtonText: "กลับเข้าแอป LINE",
+        confirmButtonColor: "#06C755",
+        allowOutsideClick: false
+      });
     }
-
-    await Swal.fire({
-      icon: "success",
-      title: "เตรียมไฟล์เรียบร้อย",
-      text: `ไฟล์ ${fileName} พร้อมใช้งานแล้ว`,
-      confirmButtonText: "กลับเข้าแอป LINE",
-      confirmButtonColor: "#06C755",
-      allowOutsideClick: false
-    });
 
     window.location.href = RETURN_LIFF_URL;
   } catch (err) {
