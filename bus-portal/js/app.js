@@ -796,3 +796,108 @@ if (typeof renderOt === 'function') renderOt();
 if (typeof renderTime === 'function') renderTime();
 if (typeof renderRecentAll === 'function') renderRecentAll();
 checkAuthSession();
+// ===== กล่องรวมการแจ้งเตือนสถานะคำขอ (ไม่ต้องแก้หลังบ้าน) =====
+function getNotificationItems() {
+  const items = [];
+
+  if (typeof leaveHistoryRows !== 'undefined' && Array.isArray(leaveHistoryRows)) {
+    leaveHistoryRows.forEach(r => {
+      const status = String(r[10] || 'pending').trim().toLowerCase();
+      const title = typeof leaveTypeName === 'function' ? leaveTypeName(r[4]) : (r[4] || 'ลางาน');
+      items.push({
+        kind: 'leave',
+        title,
+        date: r[11] || r[5] || '',
+        sub: `${formatDate(r[5])} · ${formatMinutes(r[9])}`,
+        status
+      });
+    });
+  }
+
+  if (typeof otHistoryRows !== 'undefined' && Array.isArray(otHistoryRows)) {
+    otHistoryRows.forEach(r => {
+      items.push({
+        kind: 'ot',
+        title: 'ขอทำโอที',
+        date: r.created || r.date || '',
+        sub: `${formatDate(r.date)} · ${r.start || '-'}-${r.end || '-'} น.`,
+        status: String(r.status || 'pending').trim().toLowerCase()
+      });
+    });
+  }
+
+  if (typeof timeHistoryRows !== 'undefined' && Array.isArray(timeHistoryRows)) {
+    timeHistoryRows.forEach(r => {
+      items.push({
+        kind: 'time',
+        title: r.type || 'แจ้งลืมบันทึกเวลา',
+        date: r.created || r.date || '',
+        sub: `${formatDate(r.date)} เวลา ${r.time || '-'} น.`,
+        status: String(r.status || 'pending').trim().toLowerCase()
+      });
+    });
+  }
+
+  items.sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  return items;
+}
+
+function updateBellBadge() {
+  const badge = $('bellBadge');
+  if (!badge) return;
+  const items = getNotificationItems();
+  // นับเฉพาะรายการที่อัปเดตสถานะแล้ว (อนุมัติแล้ว / ไม่อนุมัติ) หรือเปลี่ยนเป็น items.length ถ้านับทั้งหมด
+  const actionableCount = items.filter(i => i.status === 'approved' || i.status === 'rejected' || i.status === 'reject').length;
+
+  if (actionableCount > 0) {
+    badge.textContent = actionableCount > 99 ? '99+' : String(actionableCount);
+    badge.classList.remove('hidden');
+  } else {
+    badge.classList.add('hidden');
+  }
+}
+
+function openNotificationsModal() {
+  const items = getNotificationItems();
+  const statusMeta = s => {
+    if (s === 'approved') return ['อนุมัติแล้ว', '#34d399', 'rgba(16,185,129,0.18)'];
+    if (s === 'rejected' || s === 'reject') return ['ไม่อนุมัติ', '#f87171', 'rgba(239,68,68,0.18)'];
+    return ['รออนุมัติ', '#fbbf24', 'rgba(245,158,11,0.18)'];
+  };
+
+  const listHtml = items.length
+    ? items.slice(0, 15).map(item => {
+        const [label, color, bg] = statusMeta(item.status);
+        return `
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);margin-bottom:8px;text-align:left">
+            <div style="min-width:0">
+              <div style="font-weight:700;font-size:14px;color:#eef7f2">${escapeHtml(item.title)}</div>
+              <div style="font-size:12px;color:#93aba0">${escapeHtml(item.sub)}</div>
+            </div>
+            <span style="flex:none;font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:999px;color:${color};background:${bg}">${label}</span>
+          </div>
+        `;
+      }).join('')
+    : '<div style="padding:18px;color:#93aba0;text-align:center">ยังไม่มีรายการแจ้งเตือน</div>';
+
+  Swal.fire({
+    title: 'การแจ้งเตือนสถานะคำขอ',
+    html: `<div style="max-height:55vh;overflow-y:auto;padding-right:2px">${listHtml}</div>`,
+    confirmButtonText: 'ปิด',
+    confirmButtonColor: '#3ddc97',
+    showDenyButton: true,
+    denyButtonText: 'รีเฟรชข้อมูล',
+    denyButtonColor: '#1f2937'
+  }).then(async res => {
+    if (res.isDenied) {
+      if (MOCK_USER && MOCK_USER.lineUserId && typeof fetchLeaveBalance === 'function') {
+        await fetchLeaveBalance(MOCK_USER.lineUserId);
+      }
+      if (typeof fetchLeaveHistory === 'function') {
+        await fetchLeaveHistory();
+      }
+      updateBellBadge();
+      showToast('อัปเดตสถานะล่าสุดแล้ว');
+    }
+  });
+}
