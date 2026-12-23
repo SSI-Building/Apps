@@ -1,6 +1,9 @@
 // ===== โมดูลระบบลางาน & ประวัติการลา (js/leave.js) =====
 const HISTORY_WEB_APP_URL = "https://script.google.com/macros/s/AKfycbxLFopyAEdfzkDM02dZhp2oD7h0VtaJNlxTvoP4O6cxMsL_mpw3ZR6iiCcZncN3r8N6ng/exec";
 const FILE_PROXY_API_URL = "https://script.google.com/macros/s/AKfycbzfMQdmiwDMNo34oa5UPzo8vZRw_d3t3rcuwS_HnxBIfxutlgo9jCOpBW4JN5di3YObgQ/exec";
+const RETURN_LIFF_URL = (typeof MY_LIFF_ID !== "undefined" && MY_LIFF_ID)
+  ? `https://liff.line.me/${MY_LIFF_ID}`
+  : "https://liff.line.me/2007956727-6V7DrnMD";
 
 const leaveQuota = {
   AL: { label: "พักร้อน (AL)", total: 10, used: 2 },
@@ -870,15 +873,26 @@ async function checkAutoDownloadMode() {
       doc.save(fileName);
     }
 
-    Swal.fire({
+    await Swal.fire({
       icon: "success",
       title: "เตรียมไฟล์เรียบร้อย",
       text: `ไฟล์ ${fileName} พร้อมใช้งานแล้ว`,
-      confirmButtonText: "ตกลง"
+      confirmButtonText: "กลับเข้าแอป LINE",
+      confirmButtonColor: "#06C755",
+      allowOutsideClick: false
     });
+
+    window.location.href = RETURN_LIFF_URL;
   } catch (err) {
     forceHideLoading();
-    Swal.fire({ icon: "error", title: "ดำเนินการไม่สำเร็จ", text: err.message });
+    await Swal.fire({
+      icon: "error",
+      title: "ดำเนินการไม่สำเร็จ",
+      text: err.message,
+      confirmButtonText: "กลับเข้าแอป LINE",
+      confirmButtonColor: "#06C755"
+    });
+    window.location.href = RETURN_LIFF_URL;
   } finally {
     forceHideLoading();
   }
