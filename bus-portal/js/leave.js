@@ -8,6 +8,25 @@ const leaveQuota = {
   BL: { label: "ลากิจ (BL)", total: 6, used: 1 }
 };
 
+// บังคับเปิด-ปิดหน้าโหลดโดยตรง ไม่ต้องรอพึ่ง js/app.js
+function forceShowLoading(msg = "กำลังดำเนินการ...") {
+  const el = document.getElementById('loading-screen');
+  const txt = document.getElementById('loadingText');
+  if (txt) txt.textContent = msg;
+  if (el) {
+    el.classList.remove('hidden');
+    el.style.display = 'flex';
+  }
+}
+
+function forceHideLoading() {
+  const el = document.getElementById('loading-screen');
+  if (el) {
+    el.classList.add('hidden');
+    el.style.display = 'none';
+  }
+}
+
 let leaveHistoryRows = [];
 let currentFormDocBase64 = "";
 let currentReuploadRow = null;
@@ -310,10 +329,11 @@ async function previewDoc(idx){
   const match = docUrl.match(/[-\w]{25,}/);
   if (!match) return window.open(docUrl, "_blank");
   const imgApiUrl = `${FILE_PROXY_API_URL}?id=${match[0]}`;
-  if (typeof showLoading === 'function') showLoading("กำลังเปิดดูเอกสารแนบ...");
+  forceShowLoading("กำลังเปิดดูเอกสารแนบ...");
   try {
     const res = await fetch(imgApiUrl);
     const base64Img = await res.text();
+    forceHideLoading();
     if (base64Img && base64Img.startsWith("data:image")) {
       Swal.fire({
         title: "เอกสารประกอบการลา",
@@ -325,9 +345,10 @@ async function previewDoc(idx){
       window.open(docUrl, "_blank");
     }
   } catch (err) {
+    forceHideLoading();
     window.open(docUrl, "_blank");
   } finally {
-    if (typeof hideLoading === 'function') hideLoading();
+    forceHideLoading();
   }
 }
 
@@ -383,7 +404,7 @@ function initReuploadListener(){
       });
       if (!confirmRes.isConfirmed) return;
 
-      if (typeof showLoading === 'function') showLoading("กำลังอัปโหลดเอกสารใหม่...");
+      forceShowLoading("กำลังอัปโหลดเอกสารใหม่...");
       const resp = await fetch(HISTORY_WEB_APP_URL, {
         method: "POST",
         headers: { "Content-Type": "text/plain;charset=utf-8" },
@@ -395,6 +416,7 @@ function initReuploadListener(){
         })
       });
       const result = await resp.json();
+      forceHideLoading();
 
       if (result.status === "success") {
         await Swal.fire({ icon: "success", title: "อัปโหลดสำเร็จ!", text: "บันทึกเอกสารแนบใหม่เรียบร้อยแล้ว", confirmButtonColor: "#36a761" });
@@ -403,9 +425,10 @@ function initReuploadListener(){
         throw new Error(result.message || "เกิดข้อผิดพลาด");
       }
     } catch (err) {
+      forceHideLoading();
       Swal.fire({ icon: "error", title: "อัปโหลดไม่สำเร็จ", text: err.message });
     } finally {
-      if (typeof hideLoading === 'function') hideLoading();
+      forceHideLoading();
     }
   };
 }
@@ -663,7 +686,7 @@ function drawSingleLeavePage(doc, rowData) {
   });
 }
 
-// ===== ปริ้น PDF (ครอบ finally บังคับปิดหน้าจอโหลดเสมอ ไม่ให้ค้าง) =====
+// ===== ปริ้น PDF =====
 async function printRow(idx) {
   const rowData = leaveHistoryRows[idx];
   if (!rowData) return;
@@ -673,7 +696,7 @@ async function printRow(idx) {
     const url = `${baseUrl}?downloadPdf=1&empId=${encodeURIComponent(rowData[0]||"")}&uuid=${encodeURIComponent(rowData[19]||"")}&ct=${encodeURIComponent(rowData[11]||"")}`;
     return liff.openWindow ? liff.openWindow({ url, external: true }) : window.open(url, "_blank");
   }
-  if (typeof showLoading === 'function') showLoading("กำลังสร้างไฟล์ใบลา PDF...");
+  forceShowLoading("กำลังสร้างไฟล์ใบลา PDF...");
   try {
     const { jsPDF } = window.jspdf;
     const doc = new jsPDF();
@@ -683,7 +706,7 @@ async function printRow(idx) {
     console.error("Print Error:", err);
     Swal.fire({ icon: "error", title: "ดาวน์โหลด PDF ไม่สำเร็จ", text: err.message });
   } finally {
-    if (typeof hideLoading === 'function') hideLoading();
+    forceHideLoading();
   }
 }
 
@@ -751,9 +774,7 @@ async function checkAutoDownloadMode() {
   // ซ่อนหน้า Login และหน้าแอปหลักชั่วคราว
   if ($('authScreen')) $('authScreen').classList.add('hidden');
   if ($('mainApp')) $('mainApp').classList.add('hidden');
-  if (typeof showLoading === 'function') {
-    showLoading(isShare ? "กำลังเตรียมไฟล์ PDF สำหรับส่งต่อ..." : "กำลังสร้างและดาวน์โหลดไฟล์ใบลา PDF...");
-  }
+  forceShowLoading(isShare ? "กำลังเตรียมไฟล์ PDF สำหรับส่งต่อ..." : "กำลังสร้างและดาวน์โหลดไฟล์ใบลา PDF...");
 
   try {
     const resp = await fetch(`${HISTORY_WEB_APP_URL}?empId=${encodeURIComponent(empId)}`);
@@ -770,7 +791,7 @@ async function checkAutoDownloadMode() {
 
     const safeName = String(targetRow[1] || "พนักงาน").replace(/\s+/g, "_");
     const fileName = `ใบลา_${safeName}.pdf`;
-    if (typeof hideLoading === 'function') hideLoading();
+    forceHideLoading();
 
     if (isShare) {
       const pdfBlob = doc.output("blob");
@@ -791,10 +812,10 @@ async function checkAutoDownloadMode() {
       confirmButtonText: "ตกลง"
     });
   } catch (err) {
-    if (typeof hideLoading === 'function') hideLoading();
+    forceHideLoading();
     Swal.fire({ icon: "error", title: "ดำเนินการไม่สำเร็จ", text: err.message });
   } finally {
-    if (typeof hideLoading === 'function') hideLoading();
+    forceHideLoading();
   }
   return true;
 }
