@@ -405,11 +405,15 @@ async function submitLeaveRequestToGAS(leaveData) {
   let set1 = JSON.parse(localStorage.getItem("leaveSet1")) || [MOCK_USER.empId, MOCK_USER.name, MOCK_USER.position, 0, 0, 0];
   let set2 = JSON.parse(localStorage.getItem("leaveSet2")) || [MOCK_USER.empId, MOCK_USER.name, MOCK_USER.position, 0, 0, 0];
 
-  const rawType = leaveData.leaveType;
+  const rawType = String(leaveData.leaveType || '').trim().toUpperCase();
+  const isAL = rawType.startsWith("AL");
+  const isSL = rawType.startsWith("SL"); // รองรับทั้ง SL, SL1, SL2
+  const isBL = rawType.startsWith("BL");
+
   let maxMinutes = 0;
-  if (rawType === "AL") maxMinutes = Number(set1[3]) || 0;
-  else if (rawType === "SL") maxMinutes = Number(set1[4]) || 0;
-  else if (rawType === "BL") maxMinutes = Number(set1[5]) || 0;
+  if (isAL) maxMinutes = Number(set1[3]) || 0;
+  else if (isSL) maxMinutes = Number(set1[4]) || 0;
+  else if (isBL) maxMinutes = Number(set1[5]) || 0;
 
   if (leaveMinutes > maxMinutes) {
     Swal.fire('สิทธิ์ไม่เพียงพอ', `จำนวนเวลาที่ขอ (${formatMinutes(leaveMinutes)}) เกินสิทธิ์คงเหลือ (${formatMinutes(maxMinutes)})`, 'error');
@@ -423,14 +427,14 @@ async function submitLeaveRequestToGAS(leaveData) {
       ? await compressDataUrl(leaveData.documentData, 900, true)
       : "";
 
-    // คำนวณตัดสิทธิ์ในชุด local
-    if (rawType === "AL") {
+    // คำนวณตัดสิทธิ์ในชุด local (รองรับทั้ง AL/AL1, SL/SL1/SL2, BL/BL1/BL2)
+    if (isAL) {
       set2[3] = (parseFloat(set2[3]) || 0) + leaveMinutes;
       set1[3] = (parseFloat(set1[3]) || 0) - leaveMinutes;
-    } else if (rawType === "SL") {
+    } else if (isSL) {
       set2[4] = (parseFloat(set2[4]) || 0) + leaveMinutes;
       set1[4] = (parseFloat(set1[4]) || 0) - leaveMinutes;
-    } else if (rawType === "BL") {
+    } else if (isBL) {
       set2[5] = (parseFloat(set2[5]) || 0) + leaveMinutes;
       set1[5] = (parseFloat(set1[5]) || 0) - leaveMinutes;
     }
@@ -438,7 +442,7 @@ async function submitLeaveRequestToGAS(leaveData) {
     const usedTotal = (parseFloat(set2[3]) || 0) + (parseFloat(set2[4]) || 0) + (parseFloat(set2[5]) || 0);
     const balanceTotal = (parseFloat(set1[3]) || 0) + (parseFloat(set1[4]) || 0) + (parseFloat(set1[5]) || 0);
 
-    // แปลงรหัสประเภทการลาตามเงื่อนไขเดิม
+    // แปลงรหัสประเภทการลาตามเงื่อนไขเดิม (ถ้าเป็น SL1/SL2 จาก leave.js อยู่แล้วจะใช้ค่าเดิม)
     const mappedLeaveType =
       rawType === "AL" ? "AL1" :
       rawType === "BL" ? (leaveData.hasDocument === "มี" ? "BL1" : "BL2") :
