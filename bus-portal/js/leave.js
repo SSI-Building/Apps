@@ -1,5 +1,6 @@
-// ===== โมดูลระบบลางาน (leave.js) =====
-const FONT_BASE64 = "เว้นไว้"; // วาง Base64 ฟอนต์ Sarabun ตอนใช้งานจริง
+// ===== โมดูลระบบลางาน & ประวัติการลา (js/leave.js) =====
+const HISTORY_WEB_APP_URL = "https://script.google.com/macros/s/AKfycbxLFopyAEdfzkDM02dZhp2oD7h0VtaJNlxTvoP4O6cxMsL_mpw3ZR6iiCcZncN3r8N6ng/exec";
+const FILE_PROXY_API_URL = "https://script.google.com/macros/s/AKfycbzfMQdmiwDMNo34oa5UPzo8vZRw_d3t3rcuwS_HnxBIfxutlgo9jCOpBW4JN5di3YObgQ/exec";
 
 const leaveQuota = {
   AL: { label: "พักร้อน (AL)", total: 10, used: 2 },
@@ -7,15 +8,12 @@ const leaveQuota = {
   BL: { label: "ลากิจ (BL)", total: 6, used: 1 }
 };
 
-let leaveHistoryRows = [
-  ["P1024","คุณพนักงาน (ทดสอบ)","วิศวกรโยธา","ซ่อมบำรุง","AL","2026-12-26","08:00","2026-12-27","17:00",960,"pending","2026-12-20","พักผ่อนกับครอบครัว","","ไม่มี",960,480,480,1920,"UUID-001",3840,13920,2400,20160,"","Approved (หัวหน้างาน A)","",""],
-  ["P1024","คุณพนักงาน (ทดสอบ)","วิศวกรโยธา","ซ่อมบำรุง","SL","2026-12-10","08:00","2026-12-10","17:00",480,"approved","2026-12-10","เป็นไข้หวัด","","มี",480,480,480,1440,"UUID-002",4320,13920,2400,20640,"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='320' height='200'><rect width='320' height='200' fill='%23eef3f0'/><text x='50%25' y='50%25' text-anchor='middle' fill='%23073b2e' font-size='20'>ตัวอย่างใบรับรองแพทย์</text></svg>","Approved (หัวหน้างาน A)","Approved (ผจก. B)","Approved (ฝ่ายบุคคล C)"]
-];
-
+let leaveHistoryRows = [];
 let currentFormDocBase64 = "";
-let currentReuploadIdx = null;
+let currentReuploadRow = null;
 let sigDirty = false;
 let drawing = false;
+let isHistoryLoaded = false;
 
 function showLeaveTab(id){
   document.querySelectorAll('[data-ltab]').forEach(b=>{
@@ -24,10 +22,14 @@ function showLeaveTab(id){
     if ($(b.dataset.ltab)) $(b.dataset.ltab).hidden = !on;
   });
   if(id === 'leaveTabForm') setTimeout(resizeSigCanvas, 40);
-  renderLeave();
+  if(id === 'leaveTabHistory' && !isHistoryLoaded) {
+    fetchLeaveHistory();
+  } else {
+    renderLeave();
+  }
 }
 
-// ใช้กฎคำนวณนาทีลาจริง (จ.-ศ. และ เสาร์) จาก js/app.js
+// ===== ส่วนคำนวณและฟอร์มยื่นใบลา =====
 function calcLeaveMinutes(){
   const sDate = val('leaveStart'), eDate = val('leaveEnd');
   const sTime = val('leaveStartTime') || '08:00', eTime = val('leaveEndTime') || '17:00';
@@ -97,7 +99,6 @@ function clearSignature(){
   if ($('sigStatus')) $('sigStatus').textContent = 'ยังไม่ได้เซ็นชื่อ';
 }
 
-// ส่งฟอร์ม: เปิดหน้าต่าง Preview ยืนยันข้อมูลก่อน แล้วค่อยส่งจริงเข้า Google Sheets
 async function submitLeaveForm(e){
   e.preventDefault();
   const type = val('leaveType');
@@ -118,10 +119,10 @@ async function submitLeaveForm(e){
   const hasDoc = currentFormDocBase64 ? 'มี' : 'ไม่มี';
 
   const leaveData = {
-    empId: MOCK_USER.empId || '',
-    empName: MOCK_USER.name || '',
-    position: MOCK_USER.position || '-',
-    department: MOCK_USER.dept || 'BUS',
+    empId: (typeof MOCK_USER !== 'undefined' && MOCK_USER.empId) || localStorage.getItem('empId') || '',
+    empName: (typeof MOCK_USER !== 'undefined' && MOCK_USER.name) || localStorage.getItem('empName') || '',
+    position: (typeof MOCK_USER !== 'undefined' && MOCK_USER.position) || '-',
+    department: (typeof MOCK_USER !== 'undefined' && MOCK_USER.dept) || 'BUS',
     leaveType: type,
     reason,
     hasDocument: hasDoc,
@@ -134,7 +135,6 @@ async function submitLeaveForm(e){
     signatureData: sigData
   };
 
-  // หน้าต่าง Preview ยืนยันก่อนกดส่ง
   const docHtml = hasDoc === 'มี'
     ? `<div style="margin-top:8px"><img src="${currentFormDocBase64}" style="max-width:100%;max-height:140px;border-radius:8px;border:1px solid #ddd"></div>`
     : '<span style="color:#888">ไม่มีเอกสารแนบ</span>';
@@ -162,49 +162,89 @@ async function submitLeaveForm(e){
 
   if (!confirmRes.isConfirmed) return;
 
-  // เรียกฟังก์ชันส่งข้อมูลจริงใน js/app.js
   if (typeof submitLeaveRequestToGAS === 'function') {
     const ok = await submitLeaveRequestToGAS(leaveData);
     if (!ok) return;
   }
 
-  // เพิ่มรายการใหม่เข้าประวัติหน้าเว็บทันที
-  const nowStr = new Date().toISOString().slice(0,10);
-  const newRow = [
-    leaveData.empId, leaveData.empName, leaveData.position, leaveData.department,
-    type, sDate, sTime, eDate, eTime,
-    mins, 'pending', nowStr, reason, sigData, hasDoc,
-    0,0,0,mins, `UUID-${Date.now()}`, 0,0,0,0, currentFormDocBase64,
-    '','',''
-  ];
-  leaveHistoryRows.unshift(newRow);
-
-  // ล้างฟอร์มและกลับไปหน้าประวัติ
   e.target.reset();
   clearSignature();
   currentFormDocBase64 = "";
   if ($('leaveDocPreview')) $('leaveDocPreview').classList.add('hidden');
   calcLeaveDuration();
+  isHistoryLoaded = false; // บังคับโหลดประวัติใหม่จากชีต
   showLeaveTab('leaveTabHistory');
-  if (typeof renderRecentAll === 'function') renderRecentAll();
+}
+
+// ===== ดึงประวัติการลาจริงจาก Google Sheets =====
+async function fetchLeaveHistory() {
+  const listEl = $('leaveHistoryList');
+  if (listEl) listEl.innerHTML = `<div class="card empty">กำลังโหลดประวัติการลา...</div>`;
+
+  try {
+    let url = HISTORY_WEB_APP_URL;
+    if (typeof liff !== 'undefined' && liff.isLoggedIn && liff.isLoggedIn()) {
+      const profile = await liff.getProfile();
+      url += `?lineUserId=${encodeURIComponent(profile.userId)}`;
+    } else {
+      const empId = (typeof MOCK_USER !== 'undefined' && MOCK_USER.empId) || localStorage.getItem('empId') || '';
+      if (!empId) {
+        if (listEl) listEl.innerHTML = `<div class="card empty">ไม่พบรหัสพนักงาน กรุณาเข้าสู่ระบบ</div>`;
+        return;
+      }
+      url += `?empId=${encodeURIComponent(empId)}`;
+    }
+
+    const resp = await fetch(url);
+    const data = await resp.json();
+
+    if (!Array.isArray(data) || data.error || data.length === 0) {
+      leaveHistoryRows = [];
+      isHistoryLoaded = true;
+      renderLeave();
+      return;
+    }
+
+    data.sort((a, b) => new Date(b[11]) - new Date(a[11]));
+    leaveHistoryRows = data;
+    isHistoryLoaded = true;
+    renderLeave();
+    if (typeof renderRecentAll === 'function') renderRecentAll();
+  } catch (err) {
+    console.error("fetchLeaveHistory error:", err);
+    if (listEl) listEl.innerHTML = `<div class="card empty" style="color:#e74c3c;">❌ เกิดข้อผิดพลาดในการโหลดข้อมูล</div>`;
+  }
 }
 
 function getStepTrackerHtml(row){
-  const main = String(row[10]||'pending').toLowerCase();
-  const n1=row[25]||'', n2=row[26]||'', n3=row[27]||'';
-  let next='';
-  if(main!=='approved'&&main!=='rejected'){
+  const main = String(row[10] || 'pending').trim().toLowerCase();
+  const n1 = String(row[25] || '').trim();
+  const n2 = String(row[26] || '').trim();
+  const n3 = String(row[27] || '').trim();
+  let next = '';
+  if(main !== 'approved' && main !== 'rejected' && main !== 'reject'){
     if(!n1) next='N1'; else if(!n2) next='N2'; else if(!n3) next='N3';
   }
   const pill = (lbl,v) => v.includes('Rejected')?`<span class="step-pill rejected">✖ ${lbl}</span>`:v?`<span class="step-pill done">✔ ${lbl}</span>`:next===lbl?`<span class="step-pill active-turn">⏳ รอ ${lbl}</span>`:`<span class="step-pill">${lbl}</span>`;
   return `<div class="step-tracker">${pill('N1',n1)}${pill('N2',n2)}${pill('N3',n3)}</div>`;
 }
 
-function leaveTypeName(t){ return t==='AL'?'ลาพักร้อน (AL)':t==='SL'?'ลาป่วย (SL)':t==='BL'?'ลากิจ (BL)':t; }
-function leaveStatusInfo(s){ return s==='approved'?['อนุมัติแล้ว','approved']:s==='rejected'?['ไม่อนุมัติ','rejected']:['รออนุมัติ','pending']; }
+function leaveTypeName(t){
+  const raw = String(t || '');
+  if (raw.startsWith('AL')) return 'ลาพักร้อน (AL)';
+  if (raw.startsWith('SL')) return 'ลาป่วย (SL)';
+  if (raw.startsWith('BL')) return 'ลากิจ (BL)';
+  return raw;
+}
+function leaveStatusInfo(s){
+  const st = String(s || '').trim().toLowerCase();
+  return st === 'approved' ? ['อนุมัติแล้ว','approved']
+    : (st === 'rejected' || st === 'reject') ? ['ไม่อนุมัติ','rejected']
+    : ['รออนุมัติ','pending'];
+}
 
 function renderLeave(){
-  // พยายามอ่านสิทธิ์จริงจาก localStorage (set1=คงเหลือ, set2=ใช้ไป) ถ้าไม่มีใช้ leaveQuota เดิม
+  // การ์ดสิทธิ์ลา
   let quotaCards = [];
   try {
     const s1 = JSON.parse(localStorage.getItem('leaveSet1'));
@@ -236,22 +276,26 @@ function renderLeave(){
     }
   }
 
+  // รายการประวัติการลา
   if ($('leaveHistoryList')) {
     $('leaveHistoryList').innerHTML = leaveHistoryRows.map((row,i) => {
-      const [stText,stCls] = leaveStatusInfo(String(row[10]||'pending').toLowerCase());
-      const hasDoc = row[14]==='มี' && row[24];
+      const [stText,stCls] = leaveStatusInfo(row[10]);
+      const hasDoc = String(row[14] || 'ไม่มี').trim() === 'มี' && String(row[24] || '').trim();
       return `<div class="card item leave">
         <div class="top">
           <span class="ico">${ICONS.leave}</span>
           <span class="grow"><b>${leaveTypeName(row[4])}</b><small>ยื่น: ${formatDate(row[11])} | เอกสาร: ${row[14]||'ไม่มี'}</small></span>
           <span class="status ${stCls}">${stText}</span>
         </div>
-        <p><strong>เหตุผล:</strong> ${escapeHtml(row[12]||'-')}<br><strong>วันที่:</strong> ${formatDate(row[5])} (${row[6]}) - ${formatDate(row[7])} (${row[8]})<br><strong>รวม:</strong> ${formatMinutes(row[9])}</p>
+        <p><strong>เหตุผล:</strong> ${escapeHtml(row[12]||'-')}<br>
+           <strong>ตั้งแต่:</strong> ${formatDate(row[5])} (${row[6]||'-'})<br>
+           <strong>ถึง:</strong> ${formatDate(row[7])} (${row[8]||'-'})<br>
+           <strong>รวม:</strong> ${formatMinutes(row[9])}</p>
         ${getStepTrackerHtml(row)}
         <div class="card-actions">
-          ${hasDoc?`<button type="button" class="btn-card-action btn-view-file" onclick="previewDoc(${i})"><i class="fas fa-eye"></i> ดูเอกสาร</button>`:''}
+          ${hasDoc?`<button type="button" class="btn-card-action btn-view-file" onclick="previewDoc(${i})"><i class="fas fa-eye"></i> ดูเอกสารเดิม</button>`:''}
           <button type="button" class="btn-card-action btn-reupload" onclick="triggerReupload(${i})"><i class="fas fa-upload"></i> ${hasDoc?'อัปโหลดใหม่':'แนบเพิ่ม'}</button>
-          <button type="button" class="btn-card-action btn-print-pdf" onclick="printRow(${i})"><i class="fas fa-print"></i> PDF</button>
+          <button type="button" class="btn-card-action btn-print-pdf" onclick="printRow(${i})"><i class="fas fa-print"></i> ปริ้นใบลา</button>
           <button type="button" class="btn-card-action btn-share-line" onclick="shareModal(${i})"><i class="fab fa-line"></i> ส่งต่อ</button>
         </div>
       </div>`;
@@ -259,56 +303,436 @@ function renderLeave(){
   }
 }
 
-function previewDoc(idx){
-  const src = leaveHistoryRows[idx][24];
-  Swal.fire({ title:'เอกสารประกอบการลา', html:`<img src="${src}" style="max-width:100%;max-height:60vh;border-radius:12px">`, confirmButtonText:'ปิด' });
+// ===== ดูรูปเอกสารแนบเดิม (ผ่าน Proxy ไม่ติดสิทธิ์ Drive) =====
+async function previewDoc(idx){
+  const docUrl = String(leaveHistoryRows[idx][24] || '');
+  if (docUrl.startsWith('data:image')) {
+    return Swal.fire({ title:'เอกสารประกอบการลา', html:`<img src="${docUrl}" style="max-width:100%;max-height:60vh;border-radius:12px">`, confirmButtonText:'ปิด' });
+  }
+  const match = docUrl.match(/[-\w]{25,}/);
+  if (!match) return window.open(docUrl, "_blank");
+  const imgApiUrl = `${FILE_PROXY_API_URL}?id=${match[0]}`;
+  if (typeof showLoading === 'function') showLoading("กำลังเปิดดูเอกสารแนบ...");
+  try {
+    const res = await fetch(imgApiUrl);
+    const base64Img = await res.text();
+    if (typeof hideLoading === 'function') hideLoading();
+    if (base64Img && base64Img.startsWith("data:image")) {
+      Swal.fire({
+        title: "เอกสารประกอบการลา",
+        html: `<img src="${base64Img}" style="max-width:100%;max-height:65vh;border-radius:10px;border:1px solid #ddd;">`,
+        confirmButtonText: "ปิดหน้าต่าง",
+        confirmButtonColor: "#1994b6"
+      });
+    } else {
+      window.open(docUrl, "_blank");
+    }
+  } catch (err) {
+    if (typeof hideLoading === 'function') hideLoading();
+    window.open(docUrl, "_blank");
+  }
 }
-function triggerReupload(idx){ currentReuploadIdx = idx; $('reuploadFileInput').value=''; $('reuploadFileInput').click(); }
+
+// ===== อัปโหลดเอกสารแนบใหม่ / แนบเพิ่ม =====
+function compressImageFile(file, maxWidth = 1200, quality = 0.85) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = ev => {
+      const img = new Image();
+      img.onload = () => {
+        let w = img.width, h = img.height;
+        if (w > maxWidth) { h = Math.round((h * maxWidth) / w); w = maxWidth; }
+        const canvas = document.createElement("canvas");
+        canvas.width = w; canvas.height = h;
+        canvas.getContext("2d").drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL("image/jpeg", quality));
+      };
+      img.onerror = reject;
+      img.src = ev.target.result;
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+function triggerReupload(idx){
+  const row = leaveHistoryRows[idx];
+  if (!row || !row[19]) {
+    return Swal.fire({ icon: 'warning', title: 'ไม่สามารถอัปเดตได้', text: 'รายการนี้ไม่มีรหัสอ้างอิง (UUID)' });
+  }
+  currentReuploadRow = row;
+  $('reuploadFileInput').value = '';
+  $('reuploadFileInput').click();
+}
+
 function initReuploadListener(){
   if (!$('reuploadFileInput')) return;
-  $('reuploadFileInput').onchange = e => {
-    const f = e.target.files[0]; if(!f||currentReuploadIdx===null) return;
-    const rd = new FileReader();
-    rd.onload = ev => {
-      leaveHistoryRows[currentReuploadIdx][14] = 'มี';
-      leaveHistoryRows[currentReuploadIdx][24] = ev.target.result;
-      renderLeave(); showToast('อัปโหลดเอกสารใหม่เรียบร้อย');
-    };
-    rd.readAsDataURL(f);
+  $('reuploadFileInput').onchange = async e => {
+    const file = e.target.files[0];
+    if (!file || !currentReuploadRow) return;
+    if (!file.type.startsWith("image/")) {
+      return Swal.fire({ icon: "error", title: "ไฟล์ไม่ถูกต้อง", text: "กรุณาเลือกเฉพาะไฟล์รูปภาพเท่านั้นครับ" });
+    }
+    try {
+      const compressedBase64 = await compressImageFile(file, 1200, 0.85);
+      const confirmRes = await Swal.fire({
+        title: "ยืนยันอัปโหลดเอกสารใหม่?",
+        html: `<div style="font-size:0.9em;color:#555;margin-bottom:10px;">ตรวจสอบความชัดเจนของรูปภาพก่อนกดยืนยัน</div><img src="${compressedBase64}" style="max-width:100%;max-height:260px;border-radius:10px;border:1px solid #ddd;">`,
+        showCancelButton: true,
+        confirmButtonText: "อัปโหลดทันที",
+        cancelButtonText: "เลือกไฟล์ใหม่",
+        confirmButtonColor: "#1994b6"
+      });
+      if (!confirmRes.isConfirmed) return;
+
+      if (typeof showLoading === 'function') showLoading("กำลังอัปโหลดเอกสารใหม่...");
+      const resp = await fetch(HISTORY_WEB_APP_URL, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({
+          action: "reuploadDocument",
+          uuid: currentReuploadRow[19],
+          empId: currentReuploadRow[0],
+          documentData: compressedBase64
+        })
+      });
+      const result = await resp.json();
+      if (typeof hideLoading === 'function') hideLoading();
+
+      if (result.status === "success") {
+        await Swal.fire({ icon: "success", title: "อัปโหลดสำเร็จ!", text: "บันทึกเอกสารแนบใหม่เรียบร้อยแล้ว", confirmButtonColor: "#36a761" });
+        fetchLeaveHistory();
+      } else {
+        throw new Error(result.message || "เกิดข้อผิดพลาด");
+      }
+    } catch (err) {
+      if (typeof hideLoading === 'function') hideLoading();
+      Swal.fire({ icon: "error", title: "อัปโหลดไม่สำเร็จ", text: err.message });
+    }
   };
 }
 
-async function printRow(idx){
-  const row = leaveHistoryRows[idx];
-  const { jsPDF } = window.jspdf;
-  const doc = new jsPDF();
-  if(FONT_BASE64 && FONT_BASE64.length > 100){
-    doc.addFileToVFS("Sarabun-Regular.ttf", FONT_BASE64);
-    doc.addFont("Sarabun-Regular.ttf", "Sarabun", "normal");
-    doc.setFont("Sarabun");
-  }
-  doc.setFontSize(16); doc.text("LEAVE APPLICATION", 105, 20, { align:'center' });
-  doc.setFontSize(12);
-  doc.text(`Employee: ${row[0]} - ${row[1]}`, 20, 40);
-  doc.text(`Type: ${row[4]} | Duration: ${formatMinutes(row[9])}`, 20, 52);
-  doc.text(`Date: ${formatDate(row[5])} (${row[6]}) to ${formatDate(row[7])} (${row[8]})`, 20, 64);
-  doc.text(`Reason: ${row[12]}`, 20, 76);
-  if(row[13] && String(row[13]).startsWith('data:image')) doc.addImage(row[13], 'PNG', 130, 90, 45, 20);
-  doc.save(`Leave_${row[0]}.pdf`);
-  showToast('ดาวน์โหลด PDF เรียบร้อย');
+// ===== สร้างไฟล์ใบลา PDF เต็มรูปแบบ (ใช้ FONT_BASE64 จาก js/font.js) =====
+function formatDateThailand(dateString) {
+  if (!dateString) return "";
+  const d = new Date(dateString);
+  if (isNaN(d)) return dateString;
+  return d.toLocaleDateString("th-TH", { timeZone: "Asia/Bangkok" });
 }
 
-function shareModal(idx){
-  Swal.fire({
-    title: 'ส่งต่อใบลา',
-    text: 'เลือกช่องทางที่ต้องการส่ง (โหมดทดสอบยังไม่เชื่อม LIFF)',
-    showDenyButton: true,
-    confirmButtonText: 'ดาวน์โหลด PDF',
-    denyButtonText: 'จำลองแชร์ LINE',
-    confirmButtonColor: '#38bdf8',
-    denyButtonColor: '#06C755'
-  }).then(res => {
-    if(res.isConfirmed) printRow(idx);
-    else if(res.isDenied) showToast('จำลองการส่ง Flex Card ผ่าน LINE สำเร็จ');
+function drawSingleLeavePage(doc, rowData) {
+  return new Promise(async (resolve) => {
+    try {
+      const fullName = rowData[1] || '';
+      const empId = rowData[0] || '';
+      const position = rowData[2] || '';
+      const department = rowData[3] || '';
+      const Shift = "Day";
+      const leaveType = rowData[4] || '';
+      const startDate = rowData[5] || '';
+      const startTime = rowData[6] || '';
+      const endDate = rowData[7] || '';
+      const endTime = rowData[8] || '';
+      const sumDate = rowData[9] || '';
+      const createDate = rowData[11] || '';
+      const reason = rowData[12] || '';
+      const Parper = rowData[14] || '';
+      const sumAL = rowData[15] == 0 ? '-' : rowData[15] || '';
+      const sumSL = rowData[16] == 0 ? '-' : rowData[16] || '';
+      const sumBL = rowData[17] == 0 ? '-' : rowData[17] || '';
+      const totalLeave = rowData[18] == 0 ? '-' : rowData[18] || '';
+      const balAL = rowData[20] == 0 ? '-' : rowData[20] || '';
+      const balSL = rowData[21] == 0 ? '-' : rowData[21] || '';
+      const balBL = rowData[22] == 0 ? '-' : rowData[22] || '';
+      const balanceTotal = rowData[23] == 0 ? '-' : rowData[23] || '';
+      const Signature = String(rowData[13] || '');
+
+      if (typeof FONT_BASE64 !== 'undefined' && FONT_BASE64 && FONT_BASE64.length > 100) {
+        doc.addFileToVFS("Sarabun-Regular.ttf", FONT_BASE64);
+        doc.addFont("Sarabun-Regular.ttf", "Sarabun", "normal");
+        doc.setFont("Sarabun");
+      }
+      doc.setFontSize(14);
+      doc.rect(15, 42, 180, 30, 'S');
+      const pageWidth = doc.internal.pageSize.getWidth();
+      const firstChar = empId.charAt(0);
+
+      const companyMap = {
+        "M": "ห้างหุ้นส่วนจำกัด แม่รำพึง ดี แอนด์ ที บีสชิเนส",
+        "P": "ห้างหุ้นส่วนจำกัด พชรพล บางสะพาน",
+        "I": "บริษัท ทัศนพงศ์ ธุรกิจ จำกัด",
+        "T": "ห้างหุ่นส่วนจำกัด ทองหลาง กรุ๊ป",
+        "K": "ห้างหุ้นส่วนจำกัด เขาสีเสียดซัพพลายกรุ๊ป"
+      };
+      const addressMap = {
+        "M": "89 หมู่ 5 ต.แม่รำพึง อ.บางสะพาน จ.ประจวบคีรีขันธ์ 77140 โทร. 0-3289-2264, 0-3254-8267",
+        "P": "35/6 หมู่ 6 ต.แม่รำพึง อ.บางสะพาน จ.ประจวบคีรีขันธ์ 77140 โทร. 087-9063162, 032-692447",
+        "I": "121 หมู่ 5 ต.กำเนิดนพคุณ อ.บางสะพาน จ.ประจวบคีรีขันธ์ 77140 โทร. 032-693326",
+        "T": "115/15 หมู่ 6 ต.แม่รำพึง อ.บางสะพาน จ.ประจวบคีรีขันธ์ 77140 โทร. 086-1711018",
+        "K": "115/15 หมู่ที่ 6, ตำบลแม่รำพึง อำเภอบางสะพาน จังหวัดประจวบคีรีขันธ์ 77140"
+      };
+
+      doc.setFontSize(20);
+      doc.text(companyMap[firstChar] || "", pageWidth / 2, 15, { align: 'center' });
+      doc.setFontSize(12);
+      doc.text(addressMap[firstChar] || "", pageWidth / 2, 20, { align: 'center' });
+      doc.setFontSize(16);
+      doc.text("ใบลาหยุดงาน ( LEAVE APPLICATION )", pageWidth / 2, 38, { align: 'center' });
+
+      const dots = "...........................................";
+      const lineText_02 = ".......................";
+      const lineText_03 = "...............................................................................................................................................................................";
+      const lineText_04 = ".....................................";
+
+      doc.setFontSize(14);
+      doc.text(`ชื่อ - สกุล`, 33, 52, { align: "right" });
+      doc.text(dots, 34, 54);
+      doc.text(fullName, 34 + (doc.getTextWidth(dots) - doc.getTextWidth(fullName)) / 2, 52);
+      doc.text(`(พนักงาน)`, 70, 52);
+
+      doc.text(`รหัสพนักงาน`, 163, 52, { align: "right" });
+      doc.text(lineText_02, 164, 54);
+      doc.text(empId, 164 + (doc.getTextWidth(lineText_02) - doc.getTextWidth(empId)) / 2, 52);
+
+      doc.text(`ตำแหน่ง`, 33, 64, { align: "right" });
+      doc.text(dots, 34, 66);
+      doc.text(position, 34 + (doc.getTextWidth(dots) - doc.getTextWidth(position)) / 2, 64);
+
+      doc.text(`ฝ่าย`, 100, 64, { align: "right" });
+      doc.text(lineText_02, 101, 66);
+      doc.text(department, 101 + (doc.getTextWidth(lineText_02) - doc.getTextWidth(department)) / 2, 64);
+
+      doc.text(`กะ`, 163, 64, { align: "right" });
+      doc.text(lineText_02, 164, 66);
+      doc.text(Shift, 164 + (doc.getTextWidth(lineText_02) - doc.getTextWidth(Shift)) / 2, 64);
+
+      doc.text(`ประเภทการลา`, 40, 82, { align: "right" });
+      let x = 50, y = 85, size = 5;
+      doc.rect(x, y, size, size, 'S');
+      if (["SL1","SL2","SL"].includes(leaveType)) { doc.setFont("ZapfDingbats"); doc.setFontSize(size + 12); doc.text("3", x + 1, y + size - 0.5); doc.setFont("Sarabun"); }
+      doc.setFontSize(12); doc.text("ลาป่วย(SL)", x + size + 2, 88.5);
+      y = 97; doc.rect(x, y, size, size, 'S'); doc.text("ลาป่วยอุบัติเหตุจากการทำงาน(AW/L)", x + size + 2, 100.5);
+      y = 109; doc.rect(x, y, size, size, 'S');
+      if (["BL1","BL2","BL"].includes(leaveType)) { doc.setFont("ZapfDingbats"); doc.setFontSize(size + 12); doc.text("3", x + 0.7, y + size - 0.3); doc.setFont("Sarabun"); }
+      doc.setFontSize(12); doc.text("ลากิจ Business Leave(BL)", x + size + 2, 112.5);
+      y = 121; doc.rect(x, y, size, size, 'S'); doc.text("ลาคลอด(MT/L)", x + size + 2, 124.5);
+
+      x = 125; y = 85; doc.rect(x, y, size, size, 'S');
+      if (["AL1","AL"].includes(leaveType)) { doc.setFont("ZapfDingbats"); doc.setFontSize(size + 12); doc.text("3", x + 0.7, y + size - 0.3); doc.setFont("Sarabun"); }
+      doc.setFontSize(12); doc.text("ลาพักร้อนประจำปี (AL)", x + size + 2, 88.5);
+      y = 97; doc.rect(x, y, size, size, 'S'); doc.text("ลาอุปสมบท/ประกอบพิธีฮัจย์(PR/L)", x + size + 2, 100.5);
+      y = 109; doc.rect(x, y, size, size, 'S'); doc.text("ลาเพื่อรับราชการทหาร(ML/L)", x + size + 2, 112.5);
+      y = 121; doc.rect(x, y, size, size, 'S'); doc.text("ลาอื่นๆ Other", x + size + 2, 124.5);
+
+      const fStart = formatDateThailand(startDate), fEnd = formatDateThailand(endDate), fCreate = formatDateThailand(createDate);
+      doc.setFontSize(14);
+      doc.text(`เหตุผลที่ขอลา`, 40, 135, { align: "right" });
+      doc.text(`${reason}`, 43, 135);
+      doc.text(lineText_03, 41, 137);
+
+      doc.text(`ลาตั้งแต่วันที่`, 40, 147, { align: "right" }); doc.text(lineText_04, 42, 149); doc.text(fStart, 42 + (doc.getTextWidth(lineText_04) - doc.getTextWidth(fStart)) / 2, 147);
+      doc.text(`เวลา`, 80, 147, { align: "right" }); doc.text(lineText_02, 82, 149); doc.text(startTime, 82 + (doc.getTextWidth(lineText_02) - doc.getTextWidth(startTime)) / 2, 147);
+      doc.text(`ถึงวันที่`, 120, 147, { align: "right" }); doc.text(lineText_04, 122, 149); doc.text(fEnd, 122 + (doc.getTextWidth(lineText_04) - doc.getTextWidth(fEnd)) / 2, 147);
+      doc.text(`เวลา`, 160, 147, { align: "right" }); doc.text(lineText_02, 162, 149); doc.text(endTime, 162 + (doc.getTextWidth(lineText_02) - doc.getTextWidth(endTime)) / 2, 147);
+
+      const sumStr = formatMinutes(sumDate);
+      doc.text(`จำนวนวันลา`, 40, 159, { align: "right" }); doc.text(lineText_04, 42, 161); doc.text(sumStr, 42 + (doc.getTextWidth(lineText_04) - doc.getTextWidth(sumStr)) / 2, 159);
+
+      doc.text(`เอกสารประกอบ`, 137, 159, { align: "right" });
+      doc.rect(147, 155.5, size, size, 'S');
+      if (Parper === "มี") { doc.setFont("ZapfDingbats"); doc.setFontSize(size + 12); doc.text("3", 147.7, 160.2); doc.setFont("Sarabun"); }
+      doc.setFontSize(12); doc.text(`มี`, 157, 159, { align: "right" });
+      doc.rect(167, 155.5, size, size, 'S');
+      if (Parper === "ไม่มี") { doc.setFont("ZapfDingbats"); doc.setFontSize(size + 12); doc.text("3", 167.7, 160.2); doc.setFont("Sarabun"); }
+      doc.setFontSize(12); doc.text(`ไม่มี`, 180, 159, { align: "right" });
+
+      // ตารางสิทธิลา
+      const tby1 = 170, rowH = 6, tby2 = tby1 + rowH * 8, tbx1 = 15, tbx2 = 103;
+      const colXs = [40, 47, 54, 61, 68, 75, 82, 89, 96];
+      const col1Mid = (tbx1 + colXs[0]) / 2;
+      for (let i = 0; i <= 8; i++) {
+        let yLine = tby1 + i * rowH;
+        if (i === 3 || i === 4 || i === 6 || i === 7) { doc.setFontSize(10); doc.text(".".repeat(132), col1Mid, yLine + 1); }
+        else doc.line(tbx1, yLine, tbx2, yLine);
+      }
+      doc.line(tbx1, tby1, tbx1, tby2);
+      colXs.forEach(cx => doc.line(cx, tby1 + rowH, cx, tby2));
+      doc.line(tbx2, tby1, tbx2, tby2);
+      doc.line(col1Mid, tby1 + rowH * 2, col1Mid, tby2);
+
+      doc.setFontSize(11);
+      doc.text("สิทธิลาที่ใช้/สิทธิลาคงเหลือ", (tbx1 + tbx2) / 2, tby1 + rowH - 2, { align: "center" });
+      doc.text("รายการ", 27.5, tby1 + rowH * 2 - 2, { align: "center" });
+      ["SL", "AL", "AW/L", "PR/L", "BL", "ML/L", "MT/L", "OTH", "Total"].forEach((h, i) => {
+        doc.text(h, (colXs[i] + (colXs[i+1] || tbx2)) / 2, tby1 + rowH * 2 - 2, { align: "center" });
+      });
+      doc.text("ลาสะสม", tbx1 + 2, tby1 + rowH * 3.5);
+      doc.text("คงเหลือ", tbx1 + 2, tby1 + rowH * 6.5);
+      const hc = (col1Mid + colXs[0]) / 2;
+      ["วัน","ชั่วโมง","นาที","วัน","ชั่วโมง","นาที"].forEach((u, idx) => doc.text(u, hc, tby1 + rowH * (3 + idx) - (idx % 3 === 1 ? 1.3 : 2), { align: "center" }));
+
+      const gD = m => { const d = Math.floor((m/60)/8); return d > 0 ? String(d) : ""; };
+      const gH = m => { const h = Math.floor((m/60)%8); return h > 0 ? String(h) : ""; };
+      const gM = m => { const n = Math.round(m%60); return n > 0 ? String(n) : ""; };
+      const vals = [
+        [gD(sumSL), 43.5, 3],[gD(sumAL), 50.5, 3],[gD(sumBL), 71.5, 3],[gD(totalLeave), 99.5, 3],
+        [gH(sumSL), 43.5, 4],[gH(sumAL), 50.5, 4],[gH(sumBL), 71.5, 4],[gH(totalLeave), 99.5, 4],
+        [gM(sumSL), 43.5, 5],[gM(sumAL), 50.5, 5],[gM(sumBL), 71.5, 5],[gM(totalLeave), 99.5, 5],
+        [gD(balSL), 43.5, 6],[gD(balAL), 50.5, 6],[gD(balBL), 71.5, 6],[gD(balanceTotal), 99.5, 6],
+        [gH(balSL), 43.5, 7],[gH(balAL), 50.5, 7],[gH(balBL), 71.5, 7],[gH(balanceTotal), 99.5, 7],
+        [gM(balSL), 43.5, 8],[gM(balAL), 50.5, 8],[gM(balBL), 71.5, 8],[gM(balanceTotal), 99.5, 8]
+      ];
+      vals.forEach(([v, px, r]) => doc.text(v, px, tby1 + rowH * r - (r === 4 || r === 7 ? 1.2 : 2), { align: "center" }));
+
+      // ผู้อนุมัติ N2 / N3
+      const parseApp = raw => {
+        const s = String(raw || '').trim();
+        if (!s) return { name: '', comment: '' };
+        const [main, custom] = s.split('|').map(p => (p || '').trim());
+        const m = main.match(/^(Approved|Rejected)\s*\((.+)\)$/i);
+        if (m) return { name: m[2].trim(), comment: custom || (m[1].toLowerCase() === 'rejected' ? 'ไม่เห็นสมควร' : 'เห็นสมควร') };
+        return { name: main, comment: custom || 'เห็นสมควร' };
+      };
+      const n2 = parseApp(rowData[26]), n3 = parseApp(rowData[27]), offY = 20;
+      doc.setFontSize(14);
+      doc.rect(15, 205 + offY, 180, 55, 'S');
+      doc.line(15, 215 + offY, 195, 215 + offY);
+      doc.line(105, 205 + offY, 105, 260 + offY);
+      doc.text("ความเห็นผู้บังคับบัญชา", 45, 211 + offY);
+      doc.text("ความเห็น .............................................................................", 20, 225 + offY);
+      doc.text("ลงชื่อ ............................................................. (รับทราบ)", 25, 233 + offY);
+      doc.text("(                                              )", 32, 241 + offY);
+      doc.text("วันที่ .............................................................", 26, 249 + offY);
+      if (n2.name) {
+        doc.text(n2.comment, 60, 224 + offY, { align: "center" });
+        doc.text(n2.name, 57, 232 + offY, { align: "center" });
+        doc.text(n2.name, 57, 240.5 + offY, { align: "center" });
+        doc.text(fCreate, 57, 248 + offY, { align: "center" });
+      }
+      doc.text("ความเห็นผู้มีอํานาจอนุมัติระดับส่วน/ฝ่าย", 123, 211 + offY);
+      doc.text("ความเห็น .............................................................................", 110, 225 + offY);
+      doc.text("ลงชื่อ ............................................................. (อนุมัติ)", 115, 233 + offY);
+      doc.text("(                                              )", 122, 241 + offY);
+      doc.text("วันที่ .............................................................", 116, 249 + offY);
+      if (n3.name) {
+        doc.text(n3.comment, 150, 224 + offY, { align: "center" });
+        doc.text(n3.name, 147, 232 + offY, { align: "center" });
+        doc.text(n3.name, 147, 240.5 + offY, { align: "center" });
+        doc.text(fCreate, 147, 248 + offY, { align: "center" });
+      }
+
+      // ลายเซ็นพนักงาน
+      const lineText = "............................................", lineX = 131, lineW = doc.getTextWidth(lineText);
+      doc.text("ลงชื่อ", 130, 183.5, { align: "right" });
+      doc.text(lineText, lineX, 185.5);
+      doc.text("(พนักงาน)", 180, 183.5, { align: "right" });
+      const nt = `( ${fullName} )`;
+      doc.text(nt, lineX + (lineW - doc.getTextWidth(nt)) / 2, 190.5);
+      const dt = `วันที่ ${fCreate}`;
+      doc.text(dt, lineX + (lineW - doc.getTextWidth(dt)) / 2, 197.5);
+
+      const sigMatch = Signature.match(/[-\w]{25,}/);
+      if (sigMatch) {
+        try {
+          const r = await fetch(`${FILE_PROXY_API_URL}?id=${sigMatch[0]}`);
+          const b64 = await r.text();
+          if (b64 && b64.startsWith("data:image")) doc.addImage(b64, "JPEG", lineX + (lineW - 25) / 2, 177, 25, 10);
+        } catch (e) {}
+      }
+
+      // หน้า 2: เอกสารแนบ
+      const docUrl = String(rowData[24] || '');
+      if (Parper === "มี" && docUrl) {
+        const dm = docUrl.match(/[-\w]{25,}/);
+        if (dm) {
+          try {
+            const rd = await fetch(`${FILE_PROXY_API_URL}?id=${dm[0]}`);
+            const b64d = await rd.text();
+            if (b64d && b64d.startsWith("data:image")) {
+              doc.addPage();
+              doc.setFontSize(16); doc.text(`เอกสารประกอบการลา - ${fullName} (${empId})`, pageWidth / 2, 18, { align: 'center' });
+              doc.setFontSize(12); doc.text(`วันที่ลา: ${fStart} ถึง ${fEnd}`, pageWidth / 2, 25, { align: 'center' });
+              const props = doc.getImageProperties(b64d);
+              let fw = 180, fh = fw / (props.width / props.height);
+              if (fh > 245) { fh = 245; fw = fh * (props.width / props.height); }
+              doc.addImage(b64d, b64d.includes("image/png") ? "PNG" : "JPEG", (pageWidth - fw) / 2, 32, fw, fh);
+            }
+          } catch (e) {}
+        }
+      }
+    } catch (e) { console.error("drawSingleLeavePage error:", e); }
+    finally { resolve(); }
   });
+}
+
+async function printRow(idx) {
+  const rowData = leaveHistoryRows[idx];
+  if (!rowData) return;
+  const isInLineApp = (typeof liff !== "undefined" && liff.isInClient && liff.isInClient()) || /Line\//i.test(navigator.userAgent);
+  if (isInLineApp) {
+    const baseUrl = window.location.href.split("?")[0].split("#")[0];
+    const url = `${baseUrl}?downloadPdf=1&empId=${encodeURIComponent(rowData[0]||"")}&uuid=${encodeURIComponent(rowData[19]||"")}&ct=${encodeURIComponent(rowData[11]||"")}`;
+    return liff.openWindow ? liff.openWindow({ url, external: true }) : window.open(url, "_blank");
+  }
+  if (typeof showLoading === 'function') showLoading("กำลังสร้างไฟล์ใบลา PDF...");
+  try {
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF();
+    await drawSingleLeavePage(doc, rowData);
+    if (typeof hideLoading === 'function') hideLoading();
+    doc.save(`ใบลา_${String(rowData[1] || "พนักงาน").replace(/\s+/g, "_")}.pdf`);
+  } catch (err) {
+    if (typeof hideLoading === 'function') hideLoading();
+    Swal.fire({ icon: "error", title: "ดาวน์โหลด PDF ไม่สำเร็จ", text: err.message });
+  }
+}
+
+async function shareModal(idx) {
+  const rowData = leaveHistoryRows[idx];
+  if (!rowData) return;
+  const res = await Swal.fire({
+    title: 'เลือกช่องทางการส่งต่อ',
+    showDenyButton: true,
+    showCancelButton: true,
+    confirmButtonText: 'ส่งเป็นไฟล์ PDF',
+    denyButtonText: 'ส่งการ์ดใน LINE',
+    cancelButtonText: 'ยกเลิก',
+    confirmButtonColor: '#1994b6',
+    denyButtonColor: '#06C755'
+  });
+  if (res.isConfirmed) {
+    const isInLineApp = (typeof liff !== "undefined" && liff.isInClient && liff.isInClient()) || /Line\//i.test(navigator.userAgent);
+    if (isInLineApp) {
+      const baseUrl = window.location.href.split("?")[0].split("#")[0];
+      const url = `${baseUrl}?sharePdf=1&empId=${encodeURIComponent(rowData[0]||"")}&uuid=${encodeURIComponent(rowData[19]||"")}&ct=${encodeURIComponent(rowData[11]||"")}`;
+      return liff.openWindow ? liff.openWindow({ url, external: true }) : window.open(url, "_blank");
+    }
+    printRow(idx);
+  } else if (res.isDenied) {
+    if (typeof liff === "undefined" || !liff.isApiAvailable("shareTargetPicker")) {
+      return Swal.fire({ icon: "warning", title: "ยังไม่เปิด Share Target Picker" });
+    }
+    const baseUrl = window.location.href.split("?")[0].split("#")[0];
+    const directPdfUrl = `${baseUrl}?downloadPdf=1&empId=${encodeURIComponent(rowData[0]||"")}&uuid=${encodeURIComponent(rowData[19]||"")}&ct=${encodeURIComponent(rowData[11]||"")}&openExternalBrowser=1`;
+    await liff.shareTargetPicker([{
+      type: "flex",
+      altText: `ใบลาหยุดงาน - ${rowData[1] || ""} (${leaveTypeName(rowData[4])})`,
+      contents: {
+        type: "bubble",
+        header: { type: "box", layout: "vertical", backgroundColor: "#1994b6", contents: [
+          { type: "text", text: "📄 เอกสารใบลาหยุดงาน", color: "#ffffff", weight: "bold", size: "md" },
+          { type: "text", text: `${rowData[1] || "-"} (${rowData[0] || "-"})`, color: "#e0f7fa", size: "sm" }
+        ]},
+        body: { type: "box", layout: "vertical", spacing: "sm", contents: [
+          { type: "text", text: leaveTypeName(rowData[4]), weight: "bold", size: "lg" },
+          { type: "text", text: `ตั้งแต่: ${formatDate(rowData[5])} (${rowData[6]||'-'})`, size: "xs" },
+          { type: "text", text: `ถึง: ${formatDate(rowData[7])} (${rowData[8]||'-'})`, size: "xs" },
+          { type: "text", text: `รวม: ${formatMinutes(rowData[9])}`, size: "xs", weight: "bold" }
+        ]},
+        footer: { type: "box", layout: "vertical", contents: [
+          { type: "button", style: "primary", color: "#36a761", action: { type: "uri", label: "📥 ดาวน์โหลด PDF", uri: directPdfUrl } }
+        ]}
+      }
+    }]);
+  }
 }
