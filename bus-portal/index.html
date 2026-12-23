@@ -10,15 +10,16 @@
 <link rel="stylesheet" href="style.css">
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-<!-- 1) เพิ่มบรรทัดนี้ใน <head> ต่อจาก jspdf -->
 <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/signature_pad@4.0.0/dist/signature_pad.umd.min.js"></script>
+<script async src="https://docs.opencv.org/4.8.0/opencv.js"></script>
 </head>
 <body>
 <div class="wall" id="wall"></div>
 <div id="loading-screen" class="hidden"><div class="loading-spinner"></div><div class="loading-text" id="loadingText">กำลังดำเนินการ...</div></div>
 <input type="file" id="reuploadFileInput" accept="image/*" style="display:none">
 
-<!-- 2) แทนที่ส่วน <section id="authScreen"> ทั้งก้อน -->
+<!-- ===== หน้า Login / ลงทะเบียน ===== -->
 <section id="authScreen" class="auth-wrap">
   <div class="auth-brand">
     <div class="auth-logo"><i class="fas fa-calendar-alt"></i></div>
@@ -26,7 +27,7 @@
     <p>Employee Portal · ระบบบริการพนักงาน</p>
   </div>
 
-  <!-- ===== มุมมองที่ 1: หน้า Login (User / Admin) ===== -->
+  <!-- มุมมองที่ 1: หน้า Login (User / Admin) -->
   <div id="authLoginView">
     <div class="tabs two-tabs" role="group" aria-label="ประเภทผู้ใช้งาน">
       <button type="button" data-atab="userLoginPane" aria-pressed="true" onclick="showAuthTab('userLoginPane')">User</button>
@@ -61,7 +62,7 @@
     </div>
   </div>
 
-  <!-- ===== มุมมองที่ 2: ลงทะเบียน User ===== -->
+  <!-- มุมมองที่ 2: ลงทะเบียน User -->
   <form id="authRegUserView" class="card" hidden onsubmit="submitRegister(event, 'user')">
     <h2 class="auth-sub-title"><i class="fas fa-user-plus"></i> ลงทะเบียนพนักงาน</h2>
     <p class="auth-hint" style="margin:0 0 14px">ไม่พบบัญชี LINE ของคุณในระบบ กรุณาผูกรหัสพนักงาน</p>
@@ -74,7 +75,7 @@
     </button>
   </form>
 
-  <!-- ===== มุมมองที่ 3: ลงทะเบียน Admin ===== -->
+  <!-- มุมมองที่ 3: ลงทะเบียน Admin -->
   <form id="authRegAdminView" class="card" hidden onsubmit="submitRegister(event, 'admin')">
     <h2 class="auth-sub-title"><i class="fas fa-user-shield"></i> ลงทะเบียน Admin</h2>
     <p class="auth-hint" style="margin:0 0 14px">ไม่พบบัญชี LINE ผู้ดูแลระบบ กรุณากรอกรหัสพนักงาน</p>
@@ -121,8 +122,20 @@
     <button type="button" data-ltab="leaveTabHistory" aria-pressed="false" onclick="showLeaveTab('leaveTabHistory')">ประวัติ</button>
   </div>
 
+  <!-- แท็บสิทธิ์ลา (เพิ่มตารางดึงข้อมูลจริง remainTable / usedTable) -->
   <div id="leaveTabQuota">
     <div class="quota-grid" id="quotaGrid"></div>
+
+    <div class="card panel" style="margin-bottom:12px;">
+      <h3 style="margin:0 0 10px;font-size:15px">สิทธิ์ลาคงเหลือ</h3>
+      <table id="remainTable" class="quota-table" style="width:100%;border-collapse:collapse;text-align:center;font-size:14px;"></table>
+    </div>
+
+    <div class="card panel" style="margin-bottom:12px;">
+      <h3 style="margin:0 0 10px;font-size:15px">สิทธิ์ลาที่ใช้ไป</h3>
+      <table id="usedTable" class="quota-table" style="width:100%;border-collapse:collapse;text-align:center;font-size:14px;"></table>
+    </div>
+
     <div class="card panel">
       <h3 style="margin:0 0 8px;font-size:15px">สรุปการลาของคุณ</h3>
       <p class="note" style="margin:0 0 12px">กดปุ่มด้านล่างเพื่อเริ่มยื่นใบลาใหม่ พร้อมลายเซ็นอิเล็กทรอนิกส์และแนบเอกสาร</p>
@@ -130,6 +143,7 @@
     </div>
   </div>
 
+  <!-- แท็บยื่นใบลา -->
   <div id="leaveTabForm" hidden>
     <form class="card" id="leaveForm" onsubmit="submitLeaveForm(event)">
       <label>ประเภทการลา
@@ -168,6 +182,7 @@
     </form>
   </div>
 
+  <!-- แท็บประวัติ -->
   <div id="leaveTabHistory" hidden>
     <div id="leaveHistoryList"></div>
   </div>

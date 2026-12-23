@@ -7,13 +7,19 @@ const AUTH_CONFIG = {
   ADMIN_REG_URL: "https://script.google.com/macros/s/AKfycbzyaJ59p3ftHgGh9IWj625cJ5t6AamOGuSJG_Lf0VfHiYeDeIlpCiPz5DWnCbOR2bLuYw/exec"
 };
 
+// ===== ตั้งค่า URL ระบบลา (จาก Dashboard & Preview เดิม) =====
+const LEAVE_CONFIG = {
+  BALANCE_URL: "https://script.google.com/macros/s/AKfycbxShF5Jl2wbS5DII2tPSxkk9r0XXImMzWpgdAh4R_OjULTi53CI4qD288UMEj5srJXv6Q/exec",
+  SUBMIT_URL: "https://script.google.com/macros/s/AKfycbznpqwGpflZrMGnB0DNsiW8il56Y41txDDFOAaIAUHJKp1eLhJc4sYDPzBN7g1flk0y/exec"
+};
+
 const SESSION_KEY = 'portal-session';
 let pendingLineUserId = '';
 let MOCK_USER = { empId: "-", name: "พนักงาน", position: "-", dept: "-", role: "user" };
 
 // ===== Helper พื้นฐาน =====
 const $ = id => document.getElementById(id);
-const val = id => $(id).value;
+const val = id => $(id) ? $(id).value : '';
 const thaiDate = (d=new Date(), o={day:'numeric',month:'short',year:'numeric'}) => new Intl.DateTimeFormat('th-TH',o).format(d);
 const svg = p => `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
 const ICONS = {
@@ -28,6 +34,14 @@ function formatMinutes(m){
   const n=Number(m)||0, d=Math.floor(n/480), r=n%480, h=Math.floor(r/60), mm=r%60;
   return [d?`${d} วัน`:'', h?`${h} ชม.`:'', mm?`${mm} นาที`:''].filter(Boolean).join(' ') || '0 นาที';
 }
+function formatMinutesObject(minutes) {
+  if (isNaN(minutes) || minutes === null) return { days: 0, hours: 0, mins: 0 };
+  const days = Math.floor(minutes / 480);
+  const hours = Math.floor((minutes % 480) / 60);
+  const mins = minutes % 60;
+  return { days, hours, mins };
+}
+function displayZeroAsDash(v) { return v === 0 ? '-' : v; }
 
 // ===== ระบบ Auth (Login / Register / Logout) =====
 function switchAuthView(viewId){
@@ -41,7 +55,7 @@ function showAuthTab(id){
   document.querySelectorAll('[data-atab]').forEach(b=>{
     const on = b.dataset.atab === id;
     b.setAttribute('aria-pressed', on);
-    $(b.dataset.atab).hidden = !on;
+    if ($(b.dataset.atab)) $(b.dataset.atab).hidden = !on;
   });
 }
 
@@ -54,11 +68,9 @@ function enterApp(user){
   MOCK_USER = { ...user };
   $('employeeName').textContent = user.name || user.empId || 'พนักงาน';
   
-  // จัดการข้อความใต้ชื่อ ไม่ให้มีจุดห้อยท้ายถ้าไม่มี empId
   const roleLabel = user.role === 'admin' ? 'Admin' : 'Employee';
   $('employeeMeta').textContent = user.empId ? `${roleLabel} · ${user.empId}` : roleLabel;
 
-  // แสดงรูปโปรไฟล์ LINE ถ้ามี (ถ้าไม่มีจะแสดงไอคอนเดิม)
   const avatarEl = $('userAvatar');
   if (avatarEl) {
     if (user.pictureUrl) {
@@ -71,6 +83,18 @@ function enterApp(user){
   $('authScreen').classList.add('hidden');
   $('mainApp').classList.remove('hidden');
   openPage('homePage');
+
+  // ดึงสิทธิ์การลาคงเหลือจริงจาก Google Sheets ทันทีที่เข้าแอป
+  if (user.lineUserId) {
+    fetchLeaveBalance(user.lineUserId);
+  } else {
+    // กรณีทดสอบไม่มี lineUserId ให้ลองใช้ข้อมูลเดิมใน localStorage ถ้ามี
+    try {
+      const s1 = JSON.parse(localStorage.getItem("leaveSet1"));
+      const s2 = JSON.parse(localStorage.getItem("leaveSet2"));
+      if (s1 && s2) renderLeaveQuotaFromSet(s1, s2);
+    } catch (e) {}
+  }
 }
 
 // 1. ล็อคอินด้วย LINE LIFF (ใช้ร่วมกันทั้ง User และ Admin)
@@ -130,8 +154,6 @@ async function loginWithLine(role){
         sessionStorage.setItem("adminName", admin.name);
         sessionStorage.setItem(SESSION_KEY, JSON.stringify(admin));
         enterApp(admin);
-        // หากต้องการให้เด้งไปไฟล์ Admin.html เดิม ให้เอาคอมเมนต์บรรทัดล่างออก:
-        // window.location.href = "Admin.html";
       } else {
         switchAuthView('authRegAdminView');
         showToast('ไม่พบสิทธิ์ Admin กรุณาลงทะเบียน');
@@ -158,7 +180,6 @@ function handleAdminPasswordLogin(e){
       const admin = { empId: 'ADMIN', name: 'Admin BUS', position: 'ผู้ดูแลระบบ', dept: 'Admin', role: 'admin' };
       sessionStorage.setItem(SESSION_KEY, JSON.stringify(admin));
       enterApp(admin);
-      // หรือเปิดหน้าเดิม: window.location.href = "Addmin.html";
     } else {
       showToast('รหัสผ่านหรือชื่อผู้ใช้ไม่ถูกต้อง');
     }
@@ -236,55 +257,278 @@ function checkAuthSession(){
   switchAuthView('authLoginView');
 }
 
+// ===== ระบบลาออนไลน์ (เชื่อมต่อสิทธิ์จริง + คำนวณเวลา + ย่อรูป + ส่งข้อมูลจริง) =====
+async function fetchLeaveBalance(lineUserId) {
+  if (!lineUserId) return;
+  try {
+    const res = await fetch(`${LEAVE_CONFIG.BALANCE_URL}?action=getBalance&userId=${encodeURIComponent(lineUserId)}`);
+    const data = await res.json();
+    if (data.error) {
+      console.warn("Balance error:", data.error);
+      return;
+    }
+    localStorage.setItem("leaveSet1", JSON.stringify(data.set1));
+    localStorage.setItem("leaveSet2", JSON.stringify(data.set2));
+
+    // อัปเดตข้อมูลพนักงานจริงจากชีต (empId, name, position)
+    if (data.set1 && data.set1.length >= 3) {
+      MOCK_USER.empId = data.set1[0] || MOCK_USER.empId;
+      MOCK_USER.name = data.set1[1] || MOCK_USER.name;
+      MOCK_USER.position = data.set1[2] || MOCK_USER.position;
+      MOCK_USER.dept = "BUS";
+      if ($('employeeName')) $('employeeName').textContent = MOCK_USER.name;
+      const roleLabel = MOCK_USER.role === 'admin' ? 'Admin' : 'Employee';
+      if ($('employeeMeta')) $('employeeMeta').textContent = MOCK_USER.empId ? `${roleLabel} · ${MOCK_USER.empId}` : roleLabel;
+    }
+
+    renderLeaveQuotaFromSet(data.set1, data.set2);
+  } catch (err) {
+    console.error("โหลดสิทธิ์การลาไม่สำเร็จ:", err);
+  }
+}
+
+// วาดตารางสิทธิ์ลาคงเหลือ / ใช้แล้ว (รองรับ id="remainTable" และ id="usedTable")
+function renderLeaveQuotaFromSet(set1, set2) {
+  if (!set1 || !set2) return;
+  const remainRows = [
+    { type: 'ลาพักร้อน', min: Number(set1[3]) || 0 },
+    { type: 'ลาป่วย', min: Number(set1[4]) || 0 },
+    { type: 'ลากิจ', min: Number(set1[5]) || 0 }
+  ];
+  const usedRows = [
+    { type: 'ลาพักร้อน', min: Number(set2[3]) || 0 },
+    { type: 'ลาป่วย', min: Number(set2[4]) || 0 },
+    { type: 'ลากิจ', min: Number(set2[5]) || 0 }
+  ];
+
+  const makeRowsHtml = rows => `
+    <tr><th>ประเภทการลา</th><th>วัน</th><th>ชั่วโมง</th><th>นาที</th></tr>
+    ${rows.map(r => {
+      const t = formatMinutesObject(r.min);
+      return `<tr>
+        <td>${r.type}</td>
+        <td>${displayZeroAsDash(t.days)}</td>
+        <td>${displayZeroAsDash(t.hours)}</td>
+        <td>${displayZeroAsDash(t.mins)}</td>
+      </tr>`;
+    }).join('')}
+  `;
+
+  if ($('remainTable')) $('remainTable').innerHTML = makeRowsHtml(remainRows);
+  if ($('usedTable')) $('usedTable').innerHTML = makeRowsHtml(usedRows);
+}
+
+// คำนวณเวลาลา (จันทร์-ศุกร์ 08:00-12:00 / 13:00-17:00, เสาร์ 08:00-12:00 / 13:00-16:00 ปัดเต็มวันถ้า >= 420 นาที)
+function calculateLeaveMinutes(sDate, sTime, eDate, eTime) {
+  if (!sDate || !sTime || !eDate || !eTime) return 0;
+  const start = new Date(`${sDate}T${sTime}`);
+  const end = new Date(`${eDate}T${eTime}`);
+  if (end <= start) return 0;
+
+  let totalMinutes = 0;
+  let current = new Date(start);
+  current.setHours(0, 0, 0, 0);
+
+  while (current <= end) {
+    const dayOfWeek = current.getDay();
+    if (dayOfWeek === 6) {
+      const mStart = new Date(current); mStart.setHours(8,0,0,0);
+      const mEnd = new Date(current); mEnd.setHours(12,0,0,0);
+      const aStart = new Date(current); aStart.setHours(13,0,0,0);
+      const aEnd = new Date(current); aEnd.setHours(16,0,0,0);
+      const overlapM = Math.max(0, Math.min(end, mEnd) - Math.max(start, mStart)) / 60000;
+      const overlapA = Math.max(0, Math.min(end, aEnd) - Math.max(start, aStart)) / 60000;
+      let mins = overlapM + overlapA;
+      if (mins >= 420) mins = 480;
+      totalMinutes += mins;
+    } else if (dayOfWeek !== 0) {
+      const mStart = new Date(current); mStart.setHours(8,0,0,0);
+      const mEnd = new Date(current); mEnd.setHours(12,0,0,0);
+      const aStart = new Date(current); aStart.setHours(13,0,0,0);
+      const aEnd = new Date(current); aEnd.setHours(17,0,0,0);
+      const overlapM = Math.max(0, Math.min(end, mEnd) - Math.max(start, mStart)) / 60000;
+      const overlapA = Math.max(0, Math.min(end, aEnd) - Math.max(start, aStart)) / 60000;
+      totalMinutes += overlapM + overlapA;
+    }
+    current.setDate(current.getDate() + 1);
+    current.setHours(0,0,0,0);
+  }
+  return Math.round(totalMinutes);
+}
+
+// ย่อขนาดรูปภาพก่อนส่ง (ลายเซ็น=PNG โปร่งใส, เอกสารประกอบ=JPEG คุณภาพ 0.7)
+function compressDataUrl(dataUrl, maxWidth = 800, isDoc = false) {
+  return new Promise((resolve) => {
+    if (!dataUrl) return resolve("");
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement("canvas");
+      let width = img.width, height = img.height;
+      if (width > maxWidth) {
+        height = Math.round((height * maxWidth) / width);
+        width = maxWidth;
+      }
+      canvas.width = width;
+      canvas.height = height;
+      canvas.getContext("2d").drawImage(img, 0, 0, width, height);
+      resolve(isDoc ? canvas.toDataURL("image/jpeg", 0.7) : canvas.toDataURL("image/png"));
+    };
+    img.onerror = () => resolve(dataUrl);
+    img.src = dataUrl;
+  });
+}
+
+// ส่งใบลาจริงเข้า Google Apps Script (ใช้โครงสร้างเดียวกับ preview.html เดิม)
+async function submitLeaveRequestToGAS(leaveData) {
+  const leaveMinutes = parseFloat(leaveData.leaveMinutes) || 0;
+  if (leaveMinutes <= 0) {
+    Swal.fire('เวลาไม่ถูกต้อง', 'กรุณาตรวจสอบวันที่และเวลาลาอีกครั้ง', 'warning');
+    return false;
+  }
+  if (leaveMinutes > 480) {
+    Swal.fire('เกินกำหนด', 'ไม่อนุญาตให้ลาเกิน 1 วันต่อครั้ง กรุณากรอกแยกทีละวันครับ', 'warning');
+    return false;
+  }
+
+  let set1 = JSON.parse(localStorage.getItem("leaveSet1")) || [MOCK_USER.empId, MOCK_USER.name, MOCK_USER.position, 0, 0, 0];
+  let set2 = JSON.parse(localStorage.getItem("leaveSet2")) || [MOCK_USER.empId, MOCK_USER.name, MOCK_USER.position, 0, 0, 0];
+
+  const rawType = leaveData.leaveType;
+  let maxMinutes = 0;
+  if (rawType === "AL") maxMinutes = Number(set1[3]) || 0;
+  else if (rawType === "SL") maxMinutes = Number(set1[4]) || 0;
+  else if (rawType === "BL") maxMinutes = Number(set1[5]) || 0;
+
+  if (leaveMinutes > maxMinutes) {
+    Swal.fire('สิทธิ์ไม่เพียงพอ', `จำนวนเวลาที่ขอ (${formatMinutes(leaveMinutes)}) เกินสิทธิ์คงเหลือ (${formatMinutes(maxMinutes)})`, 'error');
+    return false;
+  }
+
+  showLoading(true, 'กำลังส่งใบลา...');
+  try {
+    const signature = await compressDataUrl(leaveData.signatureData || '', 600, false);
+    const finalDocumentData = (leaveData.hasDocument === "มี" && leaveData.documentData)
+      ? await compressDataUrl(leaveData.documentData, 900, true)
+      : "";
+
+    // คำนวณตัดสิทธิ์ในชุด local
+    if (rawType === "AL") {
+      set2[3] = (parseFloat(set2[3]) || 0) + leaveMinutes;
+      set1[3] = (parseFloat(set1[3]) || 0) - leaveMinutes;
+    } else if (rawType === "SL") {
+      set2[4] = (parseFloat(set2[4]) || 0) + leaveMinutes;
+      set1[4] = (parseFloat(set1[4]) || 0) - leaveMinutes;
+    } else if (rawType === "BL") {
+      set2[5] = (parseFloat(set2[5]) || 0) + leaveMinutes;
+      set1[5] = (parseFloat(set1[5]) || 0) - leaveMinutes;
+    }
+
+    const usedTotal = (parseFloat(set2[3]) || 0) + (parseFloat(set2[4]) || 0) + (parseFloat(set2[5]) || 0);
+    const balanceTotal = (parseFloat(set1[3]) || 0) + (parseFloat(set1[4]) || 0) + (parseFloat(set1[5]) || 0);
+
+    // แปลงรหัสประเภทการลาตามเงื่อนไขเดิม
+    const mappedLeaveType =
+      rawType === "AL" ? "AL1" :
+      rawType === "BL" ? (leaveData.hasDocument === "มี" ? "BL1" : "BL2") :
+      rawType === "SL" ? (leaveData.hasDocument === "มี" ? "SL1" : "SL2") : rawType;
+
+    const payload = {
+      ...leaveData,
+      empId: leaveData.empId || MOCK_USER.empId,
+      empName: leaveData.empName || MOCK_USER.name,
+      position: leaveData.position || MOCK_USER.position,
+      department: leaveData.department || "BUS",
+      leaveType: mappedLeaveType,
+      documentData: finalDocumentData,
+      signature,
+      set1,
+      set2,
+      usedTotal,
+      balanceTotal
+    };
+
+    await fetch(LEAVE_CONFIG.SUBMIT_URL, {
+      method: "POST",
+      mode: "cors",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify(payload)
+    });
+
+    localStorage.setItem("leaveSet1", JSON.stringify(set1));
+    localStorage.setItem("leaveSet2", JSON.stringify(set2));
+    renderLeaveQuotaFromSet(set1, set2);
+
+    Swal.fire('สำเร็จ', 'ส่งคำขอลาเรียบร้อยแล้ว', 'success');
+    return true;
+  } catch (err) {
+    console.error("Submit Leave Error:", err);
+    Swal.fire('เกิดข้อผิดพลาด', 'ไม่สามารถส่งคำขอลาได้ กรุณาลองใหม่อีกครั้ง', 'error');
+    return false;
+  } finally {
+    showLoading(false);
+  }
+}
+
 // ===== ระบบเวลา, Toast และการสลับหน้า =====
 function tick(){
   const now = new Date();
-  $('clock').textContent = now.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
-  $('todayText').textContent = thaiDate(now,{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+  if ($('clock')) $('clock').textContent = now.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
+  if ($('todayText')) $('todayText').textContent = thaiDate(now,{weekday:'long',day:'numeric',month:'long',year:'numeric'});
 }
 let toastTimer;
 function showToast(msg){
+  if (!$('toast')) return;
   $('toast').textContent = msg; $('toast').classList.add('show');
   clearTimeout(toastTimer); toastTimer = setTimeout(()=>$('toast').classList.remove('show'),2500);
 }
 
 function openPage(id){
-  ['homePage','leavePage','otPage','timePage','profilePage'].forEach(p=>$(p).classList.toggle('hidden',p!==id));
+  ['homePage','leavePage','otPage','timePage','profilePage'].forEach(p=>{
+    if ($(p)) $(p).classList.toggle('hidden',p!==id);
+  });
   document.querySelectorAll('[data-nav]').forEach(n=>n.classList.toggle('active',n.dataset.nav===id));
   window.scrollTo(0,0);
-  if(id==='homePage') renderRecentAll();
+  if(id==='homePage' && typeof renderRecentAll === 'function') renderRecentAll();
 }
-function openLeaveHub(tabId='leaveTabQuota'){ openPage('leavePage'); showLeaveTab(tabId); }
-function openOtHub(tabId='otTabForm'){ openPage('otPage'); showOtTab(tabId); }
-function openTimeHub(tabId='timeTabForm'){ openPage('timePage'); showTimeTab(tabId); }
+function openLeaveHub(tabId='leaveTabQuota'){ openPage('leavePage'); if (typeof showLeaveTab === 'function') showLeaveTab(tabId); }
+function openOtHub(tabId='otTabForm'){ openPage('otPage'); if (typeof showOtTab === 'function') showOtTab(tabId); }
+function openTimeHub(tabId='timeTabForm'){ openPage('timePage'); if (typeof showTimeTab === 'function') showTimeTab(tabId); }
 const goHome = () => openPage('homePage');
 
 function showTab(id){
   document.querySelectorAll('[data-tab]').forEach(b=>{
-    const on=b.dataset.tab===id; b.setAttribute('aria-pressed',on); $(b.dataset.tab).hidden=!on;
+    const on=b.dataset.tab===id; b.setAttribute('aria-pressed',on);
+    if ($(b.dataset.tab)) $(b.dataset.tab).hidden=!on;
   });
 }
 
 // หน้าหลัก: รวมทุกคำขอแบบย่อ แตะแล้วเด้งไปที่ประวัติของระบบนั้นๆ
 function renderRecentAll(){
+  if (!$('recentList')) return;
   const stBadge = s => s==='approved'?['อนุมัติแล้ว','approved']:s==='rejected'?['ไม่อนุมัติ','rejected']:['รออนุมัติ','pending'];
   const combined = [];
 
-  leaveHistoryRows.forEach(r => combined.push({
-    kind: 'leave', date: r[11]||r[5], title: leaveTypeName(r[4]),
-    sub: `${formatDate(r[5])} · ${formatMinutes(r[9])}`, status: String(r[10]||'pending').toLowerCase(),
-    go: "openLeaveHub('leaveTabHistory')"
-  }));
-  otHistoryRows.forEach(r => combined.push({
-    kind: 'ot', date: r.created||r.date, title: 'ขอทำโอที',
-    sub: `${formatDate(r.date)} · ${r.start}-${r.end} น.`, status: r.status,
-    go: "openOtHub('otTabHistory')"
-  }));
-  timeHistoryRows.forEach(r => combined.push({
-    kind: 'time', date: r.created||r.date, title: r.type,
-    sub: `${formatDate(r.date)} เวลา ${r.time} น.`, status: r.status,
-    go: "openTimeHub('timeTabHistory')"
-  }));
+  if (typeof leaveHistoryRows !== 'undefined') {
+    leaveHistoryRows.forEach(r => combined.push({
+      kind: 'leave', date: r[11]||r[5], title: leaveTypeName(r[4]),
+      sub: `${formatDate(r[5])} · ${formatMinutes(r[9])}`, status: String(r[10]||'pending').toLowerCase(),
+      go: "openLeaveHub('leaveTabHistory')"
+    }));
+  }
+  if (typeof otHistoryRows !== 'undefined') {
+    otHistoryRows.forEach(r => combined.push({
+      kind: 'ot', date: r.created||r.date, title: 'ขอทำโอที',
+      sub: `${formatDate(r.date)} · ${r.start}-${r.end} น.`, status: r.status,
+      go: "openOtHub('otTabHistory')"
+    }));
+  }
+  if (typeof timeHistoryRows !== 'undefined') {
+    timeHistoryRows.forEach(r => combined.push({
+      kind: 'time', date: r.created||r.date, title: r.type,
+      sub: `${formatDate(r.date)} เวลา ${r.time} น.`, status: r.status,
+      go: "openTimeHub('timeTabHistory')"
+    }));
+  }
 
   combined.sort((a,b) => String(b.date).localeCompare(String(a.date)));
 
@@ -301,11 +545,13 @@ function renderRecentAll(){
 }
 
 // เมนูหลัก Bento
-$('menu').innerHTML = [
-  ['leave','ลางาน','สิทธิ์ลา · ยื่นใบลา · ประวัติ',"openLeaveHub('leaveTabQuota')"],
-  ['ot','ขอทำโอที','ยื่นคำขอ · ประวัติ',"openOtHub('otTabForm')"],
-  ['time','ลืมบันทึกเวลา','แจ้งแก้ไข · ประวัติ',"openTimeHub('timeTabForm')"]
-].map(([t,n,d,fn]) => `<button type="button" class="row ${t}" onclick="${fn}"><span class="ico">${ICONS[t]}</span><span class="grow"><b>${n}</b><small>${d}</small></span></button>`).join('');
+if ($('menu')) {
+  $('menu').innerHTML = [
+    ['leave','ลางาน','สิทธิ์ลา · ยื่นใบลา · ประวัติ',"openLeaveHub('leaveTabQuota')"],
+    ['ot','ขอทำโอที','ยื่นคำขอ · ประวัติ',"openOtHub('otTabForm')"],
+    ['time','ลืมบันทึกเวลา','แจ้งแก้ไข · ประวัติ',"openTimeHub('timeTabForm')"]
+  ].map(([t,n,d,fn]) => `<button type="button" class="row ${t}" onclick="${fn}"><span class="ico">${ICONS[t]}</span><span class="grow"><b>${n}</b><small>${d}</small></span></button>`).join('');
+}
 
 // ===== ระบบ Theme & Background (ต้นแบบ Glass) =====
 const BG_KEY='portal-bg',THEME_KEY='portal-theme',AUTO_THEME_KEY='portal-auto-theme';
@@ -394,8 +640,8 @@ function setTheme(change){
   while(lum(a2)<.22)a2=mix(a2,.12);
   const light=lum(theme.bg)>.42;
   theme.see=Number.isFinite(theme.see)?clamp(theme.see,0,100):DEFAULT.see;
-  $('seeThrough').value=theme.see;
-  $('seeText').textContent=theme.see+'%';
+  if ($('seeThrough')) $('seeThrough').value=theme.see;
+  if ($('seeText')) $('seeText').textContent=theme.see+'%';
   const alpha=Math.round((100-theme.see)*2.55).toString(16).padStart(2,'0');
   const clear=theme.tone===7;
   const faded=theme.see>35;
@@ -416,8 +662,8 @@ function setTheme(change){
     '--line':light?mix(theme.card,.18,[16,35,29]):mix(theme.card,.14)
   }).forEach(([k,v])=>root.setProperty(k,v));
   for(const k of ['accent','accent2','bg','card']){
-    $(k+'Pick').value=theme[k];
-    $(k+'Hex').value=theme[k].toUpperCase();
+    if ($(k+'Pick')) $(k+'Pick').value=theme[k];
+    if ($(k+'Hex')) $(k+'Hex').value=theme[k].toUpperCase();
   }
   document.querySelectorAll('#accents button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v.toLowerCase()===theme.accent.toLowerCase()));
   document.querySelectorAll('#tones button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.v===theme.tone));
@@ -454,8 +700,8 @@ function applyHex(key,raw){
 }
 const resetTheme=()=>setTheme({...DEFAULT});
 function setBg(url){
-  $('wall').style.backgroundImage=url?`linear-gradient(var(--veil1),var(--veil2)),url("${url}")`:'';
-  $('bgRemove').hidden=!url;
+  if ($('wall')) $('wall').style.backgroundImage=url?`linear-gradient(var(--veil1),var(--veil2)),url("${url}")`:'';
+  if ($('bgRemove')) $('bgRemove').hidden=!url;
 }
 let cropImg=null,cropX=0,cropY=0,drag=null;
 function pickBg(input){
@@ -483,21 +729,23 @@ function drawCrop(){
   cropY=clamp(cropY,h/2,cropImg.height-h/2);
   c.getContext('2d').drawImage(cropImg,cropX-w/2,cropY-h/2,w,h,0,0,c.width,c.height);
 }
-$('cropView').onpointerdown=e=>{drag={x:e.clientX,y:e.clientY};e.target.setPointerCapture(e.pointerId)};
-$('cropView').onpointermove=e=>{
-  if(!drag||!cropImg)return;
-  const c=e.target,r=c.getBoundingClientRect();
-  const unit=Math.max(c.width/r.width,c.height/r.height)/cropScale();
-  cropX-=(e.clientX-drag.x)*unit;
-  cropY-=(e.clientY-drag.y)*unit;
-  drag={x:e.clientX,y:e.clientY};
-  drawCrop();
-};
-$('cropView').onpointerup=$('cropView').onpointercancel=()=>drag=null;
+if ($('cropView')) {
+  $('cropView').onpointerdown=e=>{drag={x:e.clientX,y:e.clientY};e.target.setPointerCapture(e.pointerId)};
+  $('cropView').onpointermove=e=>{
+    if(!drag||!cropImg)return;
+    const c=e.target,r=c.getBoundingClientRect();
+    const unit=Math.max(c.width/r.width,c.height/r.height)/cropScale();
+    cropX-=(e.clientX-drag.x)*unit;
+    cropY-=(e.clientY-drag.y)*unit;
+    drag={x:e.clientX,y:e.clientY};
+    drawCrop();
+  };
+  $('cropView').onpointerup=$('cropView').onpointercancel=()=>drag=null;
+}
 function closeCrop(){
   if(cropImg)URL.revokeObjectURL(cropImg.src);
   cropImg=drag=null;
-  $('crop').hidden=true;
+  if ($('crop')) $('crop').hidden=true;
 }
 function applyCrop(){
   const c=$('cropView');
@@ -518,17 +766,17 @@ function removeBg(){
 }
 try{setBg(localStorage.getItem(BG_KEY))}catch(e){}
 const swatch=(v,color,name,call)=>`<button type="button" data-v="${v}" style="--s:${color}" aria-label="${name}" onclick="setTheme(${call})"></button>`;
-$('accents').innerHTML=ACCENTS.map(([c,n])=>swatch(c,c,n,`{accent:'${c}',accent2:mix('${c}',.48)}`)).join('');
-$('tones').innerHTML=TONES.map(([,card,n],i)=>swatch(i,i<4?card:TONES[i][0],n,i===7?'{tone:7,see:70}':`{tone:${i}}`)).join('');
+if ($('accents')) $('accents').innerHTML=ACCENTS.map(([c,n])=>swatch(c,c,n,`{accent:'${c}',accent2:mix('${c}',.48)}`)).join('');
+if ($('tones')) $('tones').innerHTML=TONES.map(([,card,n],i)=>swatch(i,i<4?card:TONES[i][0],n,i===7?'{tone:7,see:70}':`{tone:${i}}`)).join('');
 try{theme={...DEFAULT,...JSON.parse(localStorage.getItem(THEME_KEY))}}catch(e){}
 setTheme({});
 
 // Init
 tick(); setInterval(tick, 1000);
-initSignaturePad();
-initReuploadListener();
-renderLeave();
-renderOt();
-renderTime();
-renderRecentAll();
+if (typeof initSignaturePad === 'function') initSignaturePad();
+if (typeof initReuploadListener === 'function') initReuploadListener();
+if (typeof renderLeave === 'function') renderLeave();
+if (typeof renderOt === 'function') renderOt();
+if (typeof renderTime === 'function') renderTime();
+if (typeof renderRecentAll === 'function') renderRecentAll();
 checkAuthSession();

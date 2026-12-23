@@ -21,36 +21,42 @@ function showLeaveTab(id){
   document.querySelectorAll('[data-ltab]').forEach(b=>{
     const on = b.dataset.ltab === id;
     b.setAttribute('aria-pressed', on);
-    $(b.dataset.ltab).hidden = !on;
+    if ($(b.dataset.ltab)) $(b.dataset.ltab).hidden = !on;
   });
   if(id === 'leaveTabForm') setTimeout(resizeSigCanvas, 40);
   renderLeave();
 }
 
+// ใช้กฎคำนวณนาทีลาจริง (จ.-ศ. และ เสาร์) จาก js/app.js
 function calcLeaveMinutes(){
   const sDate = val('leaveStart'), eDate = val('leaveEnd');
-  const sTime = val('leaveStartTime')||'08:00', eTime = val('leaveEndTime')||'17:00';
-  if(!sDate || !eDate) return 0;
-  const start = new Date(`${sDate}T${sTime}`), end = new Date(`${eDate}T${eTime}`);
-  if(isNaN(start)||isNaN(end)||end<=start) return 0;
-  const diffDays = Math.floor((new Date(eDate) - new Date(sDate))/86400000);
-  const [sh,sm] = sTime.split(':').map(Number), [eh,em] = eTime.split(':').map(Number);
-  const dayMins = Math.max(0, Math.min(480, (eh*60+em)-(sh*60+sm) - ((sh<12&&eh>=13)?60:0)));
-  return Math.max(0, diffDays * 480 + dayMins);
+  const sTime = val('leaveStartTime') || '08:00', eTime = val('leaveEndTime') || '17:00';
+  if (typeof calculateLeaveMinutes === 'function') {
+    return calculateLeaveMinutes(sDate, sTime, eDate, eTime);
+  }
+  return 0;
 }
 
 function calcLeaveDuration(){
-  $('leaveDurationText').textContent = formatMinutes(calcLeaveMinutes());
+  if ($('leaveDurationText')) {
+    $('leaveDurationText').textContent = formatMinutes(calcLeaveMinutes());
+  }
 }
 
 function previewFormDoc(input){
   const file = input.files[0];
-  if(!file){ currentFormDocBase64=""; $('leaveDocPreview').classList.add('hidden'); return; }
+  if(!file){
+    currentFormDocBase64 = "";
+    if ($('leaveDocPreview')) $('leaveDocPreview').classList.add('hidden');
+    return;
+  }
   const reader = new FileReader();
   reader.onload = ev => {
     currentFormDocBase64 = ev.target.result;
-    $('leaveDocPreview').innerHTML = `<img src="${currentFormDocBase64}" alt="ตัวอย่างเอกสาร">`;
-    $('leaveDocPreview').classList.remove('hidden');
+    if ($('leaveDocPreview')) {
+      $('leaveDocPreview').innerHTML = `<img src="${currentFormDocBase64}" alt="ตัวอย่างเอกสาร">`;
+      $('leaveDocPreview').classList.remove('hidden');
+    }
   };
   reader.readAsDataURL(file);
 }
@@ -67,13 +73,15 @@ function initSignaturePad(){
   sigCanvas.onpointermove = e => {
     if(!drawing) return;
     const p = pos(e); sigCtx.lineTo(p.x,p.y); sigCtx.stroke();
-    sigDirty = true; $('sigStatus').textContent = 'เซ็นชื่อแล้ว ✓';
+    sigDirty = true;
+    if ($('sigStatus')) $('sigStatus').textContent = 'เซ็นชื่อแล้ว ✓';
   };
   sigCanvas.onpointerup = sigCanvas.onpointercancel = () => drawing = false;
 }
 
 function resizeSigCanvas(){
   const sigCanvas = $('sigCanvas');
+  if(!sigCanvas) return;
   const rect = sigCanvas.getBoundingClientRect();
   if(!rect.width) return;
   sigCanvas.width = rect.width; sigCanvas.height = 150;
@@ -83,32 +91,102 @@ function resizeSigCanvas(){
 
 function clearSignature(){
   const sigCanvas = $('sigCanvas');
+  if(!sigCanvas) return;
   sigCanvas.getContext('2d').clearRect(0,0,sigCanvas.width,sigCanvas.height);
-  sigDirty = false; $('sigStatus').textContent = 'ยังไม่ได้เซ็นชื่อ';
+  sigDirty = false;
+  if ($('sigStatus')) $('sigStatus').textContent = 'ยังไม่ได้เซ็นชื่อ';
 }
 
-function submitLeaveForm(e){
+// ส่งฟอร์ม: เปิดหน้าต่าง Preview ยืนยันข้อมูลก่อน แล้วค่อยส่งจริงเข้า Google Sheets
+async function submitLeaveForm(e){
   e.preventDefault();
-  const mins = calcLeaveMinutes();
-  if(mins <= 0) return showToast('กรุณาตรวจสอบวันที่และเวลาให้ถูกต้อง');
-  if(!sigDirty) return showToast('กรุณาเซ็นชื่อในช่องลายมือชื่อก่อนส่ง');
-  const sigData = $('sigCanvas').toDataURL('image/png');
   const type = val('leaveType');
+  const sDate = val('leaveStart'), sTime = val('leaveStartTime') || '08:00';
+  const eDate = val('leaveEnd'), eTime = val('leaveEndTime') || '17:00';
+  const reason = val('leaveReason').trim();
+  const mins = calcLeaveMinutes();
+
+  if(!type) return showToast('กรุณาเลือกประเภทการลา');
+  if(mins <= 0) return showToast('กรุณาตรวจสอบวันที่และเวลาให้ถูกต้อง');
+  if(mins > 480) {
+    return Swal.fire('เกินกำหนด', 'ไม่อนุญาตให้ลาเกิน 1 วันต่อครั้ง กรุณากรอกแยกทีละวันครับ', 'warning');
+  }
+  if(!reason) return showToast('กรุณาระบุเหตุผลในการลา');
+  if(!sigDirty) return showToast('กรุณาเซ็นชื่อในช่องลายมือชื่อก่อนส่ง');
+
+  const sigData = $('sigCanvas').toDataURL('image/png');
+  const hasDoc = currentFormDocBase64 ? 'มี' : 'ไม่มี';
+
+  const leaveData = {
+    empId: MOCK_USER.empId || '',
+    empName: MOCK_USER.name || '',
+    position: MOCK_USER.position || '-',
+    department: MOCK_USER.dept || 'BUS',
+    leaveType: type,
+    reason,
+    hasDocument: hasDoc,
+    documentData: currentFormDocBase64 || '',
+    startDate: sDate,
+    startTime: sTime,
+    endDate: eDate,
+    endTime: eTime,
+    leaveMinutes: mins,
+    signatureData: sigData
+  };
+
+  // หน้าต่าง Preview ยืนยันก่อนกดส่ง
+  const docHtml = hasDoc === 'มี'
+    ? `<div style="margin-top:8px"><img src="${currentFormDocBase64}" style="max-width:100%;max-height:140px;border-radius:8px;border:1px solid #ddd"></div>`
+    : '<span style="color:#888">ไม่มีเอกสารแนบ</span>';
+
+  const confirmRes = await Swal.fire({
+    title: 'ตรวจสอบข้อมูลใบลา',
+    html: `
+      <div style="text-align:left;font-size:14px;line-height:1.6">
+        <b>ชื่อ-สกุล:</b> ${escapeHtml(leaveData.empName)}<br>
+        <b>ประเภท:</b> ${leaveTypeName(type)}<br>
+        <b>วันที่:</b> ${formatDate(sDate)} (${sTime}) - ${formatDate(eDate)} (${eTime})<br>
+        <b>รวมเวลา:</b> ${formatMinutes(mins)}<br>
+        <b>เหตุผล:</b> ${escapeHtml(reason)}<br>
+        <b>เอกสารประกอบ:</b> ${hasDoc}${docHtml}
+        <div style="margin-top:10px;border:1px dashed #ccc;border-radius:8px;padding:6px;background:#fff;text-align:center">
+          <img src="${sigData}" style="max-height:70px" alt="ลายเซ็น">
+        </div>
+      </div>
+    `,
+    showCancelButton: true,
+    confirmButtonText: 'ยืนยันและส่ง',
+    cancelButtonText: 'แก้ไข',
+    confirmButtonColor: '#36a761'
+  });
+
+  if (!confirmRes.isConfirmed) return;
+
+  // เรียกฟังก์ชันส่งข้อมูลจริงใน js/app.js
+  if (typeof submitLeaveRequestToGAS === 'function') {
+    const ok = await submitLeaveRequestToGAS(leaveData);
+    if (!ok) return;
+  }
+
+  // เพิ่มรายการใหม่เข้าประวัติหน้าเว็บทันที
   const nowStr = new Date().toISOString().slice(0,10);
   const newRow = [
-    MOCK_USER.empId, MOCK_USER.name, MOCK_USER.position, MOCK_USER.dept,
-    type, val('leaveStart'), val('leaveStartTime'), val('leaveEnd'), val('leaveEndTime'),
-    mins, 'pending', nowStr, val('leaveReason'), sigData,
-    currentFormDocBase64 ? 'มี' : 'ไม่มี',
+    leaveData.empId, leaveData.empName, leaveData.position, leaveData.department,
+    type, sDate, sTime, eDate, eTime,
+    mins, 'pending', nowStr, reason, sigData, hasDoc,
     0,0,0,mins, `UUID-${Date.now()}`, 0,0,0,0, currentFormDocBase64,
     '','',''
   ];
   leaveHistoryRows.unshift(newRow);
-  e.target.reset(); clearSignature(); currentFormDocBase64=""; $('leaveDocPreview').classList.add('hidden');
+
+  // ล้างฟอร์มและกลับไปหน้าประวัติ
+  e.target.reset();
+  clearSignature();
+  currentFormDocBase64 = "";
+  if ($('leaveDocPreview')) $('leaveDocPreview').classList.add('hidden');
   calcLeaveDuration();
   showLeaveTab('leaveTabHistory');
-  renderRecentAll();
-  showToast('ส่งคำขอลาสำเร็จ (โหมดทดสอบ)');
+  if (typeof renderRecentAll === 'function') renderRecentAll();
 }
 
 function getStepTrackerHtml(row){
@@ -126,31 +204,59 @@ function leaveTypeName(t){ return t==='AL'?'ลาพักร้อน (AL)':t=
 function leaveStatusInfo(s){ return s==='approved'?['อนุมัติแล้ว','approved']:s==='rejected'?['ไม่อนุมัติ','rejected']:['รออนุมัติ','pending']; }
 
 function renderLeave(){
-  $('quotaGrid').innerHTML = Object.values(leaveQuota).map(q => {
-    const remain = q.total - q.used;
-    const pct = Math.min(100, Math.round((remain/q.total)*100));
-    return `<div class="card quota-card"><small>${q.label}</small><strong>${remain}</strong><small>จาก ${q.total} วัน</small><div class="quota-bar"><div class="quota-fill" style="width:${pct}%"></div></div></div>`;
-  }).join('');
+  // พยายามอ่านสิทธิ์จริงจาก localStorage (set1=คงเหลือ, set2=ใช้ไป) ถ้าไม่มีใช้ leaveQuota เดิม
+  let quotaCards = [];
+  try {
+    const s1 = JSON.parse(localStorage.getItem('leaveSet1'));
+    const s2 = JSON.parse(localStorage.getItem('leaveSet2'));
+    if (s1 && s2) {
+      quotaCards = [
+        { label: 'พักร้อน (AL)', remainMin: Number(s1[3])||0, usedMin: Number(s2[3])||0 },
+        { label: 'ลาป่วย (SL)', remainMin: Number(s1[4])||0, usedMin: Number(s2[4])||0 },
+        { label: 'ลากิจ (BL)', remainMin: Number(s1[5])||0, usedMin: Number(s2[5])||0 }
+      ];
+    }
+  } catch (e) {}
 
-  $('leaveHistoryList').innerHTML = leaveHistoryRows.map((row,i) => {
-    const [stText,stCls] = leaveStatusInfo(String(row[10]||'pending').toLowerCase());
-    const hasDoc = row[14]==='มี' && row[24];
-    return `<div class="card item leave">
-      <div class="top">
-        <span class="ico">${ICONS.leave}</span>
-        <span class="grow"><b>${leaveTypeName(row[4])}</b><small>ยื่น: ${formatDate(row[11])} | เอกสาร: ${row[14]||'ไม่มี'}</small></span>
-        <span class="status ${stCls}">${stText}</span>
-      </div>
-      <p><strong>เหตุผล:</strong> ${escapeHtml(row[12]||'-')}<br><strong>วันที่:</strong> ${formatDate(row[5])} (${row[6]}) - ${formatDate(row[7])} (${row[8]})<br><strong>รวม:</strong> ${formatMinutes(row[9])}</p>
-      ${getStepTrackerHtml(row)}
-      <div class="card-actions">
-        ${hasDoc?`<button type="button" class="btn-card-action btn-view-file" onclick="previewDoc(${i})"><i class="fas fa-eye"></i> ดูเอกสาร</button>`:''}
-        <button type="button" class="btn-card-action btn-reupload" onclick="triggerReupload(${i})"><i class="fas fa-upload"></i> ${hasDoc?'อัปโหลดใหม่':'แนบเพิ่ม'}</button>
-        <button type="button" class="btn-card-action btn-print-pdf" onclick="printRow(${i})"><i class="fas fa-print"></i> PDF</button>
-        <button type="button" class="btn-card-action btn-share-line" onclick="shareModal(${i})"><i class="fab fa-line"></i> ส่งต่อ</button>
-      </div>
-    </div>`;
-  }).join('') || '<div class="card empty">ยังไม่มีประวัติการลา</div>';
+  if ($('quotaGrid')) {
+    if (quotaCards.length) {
+      $('quotaGrid').innerHTML = quotaCards.map(q => {
+        const totalMin = q.remainMin + q.usedMin;
+        const pct = totalMin > 0 ? Math.min(100, Math.round((q.remainMin / totalMin) * 100)) : 0;
+        const remainDays = (q.remainMin / 480).toFixed(1).replace(/\.0$/, '');
+        const totalDays = (totalMin / 480).toFixed(1).replace(/\.0$/, '');
+        return `<div class="card quota-card"><small>${q.label}</small><strong>${remainDays}</strong><small>จาก ${totalDays} วัน</small><div class="quota-bar"><div class="quota-fill" style="width:${pct}%"></div></div></div>`;
+      }).join('');
+    } else {
+      $('quotaGrid').innerHTML = Object.values(leaveQuota).map(q => {
+        const remain = q.total - q.used;
+        const pct = Math.min(100, Math.round((remain/q.total)*100));
+        return `<div class="card quota-card"><small>${q.label}</small><strong>${remain}</strong><small>จาก ${q.total} วัน</small><div class="quota-bar"><div class="quota-fill" style="width:${pct}%"></div></div></div>`;
+      }).join('');
+    }
+  }
+
+  if ($('leaveHistoryList')) {
+    $('leaveHistoryList').innerHTML = leaveHistoryRows.map((row,i) => {
+      const [stText,stCls] = leaveStatusInfo(String(row[10]||'pending').toLowerCase());
+      const hasDoc = row[14]==='มี' && row[24];
+      return `<div class="card item leave">
+        <div class="top">
+          <span class="ico">${ICONS.leave}</span>
+          <span class="grow"><b>${leaveTypeName(row[4])}</b><small>ยื่น: ${formatDate(row[11])} | เอกสาร: ${row[14]||'ไม่มี'}</small></span>
+          <span class="status ${stCls}">${stText}</span>
+        </div>
+        <p><strong>เหตุผล:</strong> ${escapeHtml(row[12]||'-')}<br><strong>วันที่:</strong> ${formatDate(row[5])} (${row[6]}) - ${formatDate(row[7])} (${row[8]})<br><strong>รวม:</strong> ${formatMinutes(row[9])}</p>
+        ${getStepTrackerHtml(row)}
+        <div class="card-actions">
+          ${hasDoc?`<button type="button" class="btn-card-action btn-view-file" onclick="previewDoc(${i})"><i class="fas fa-eye"></i> ดูเอกสาร</button>`:''}
+          <button type="button" class="btn-card-action btn-reupload" onclick="triggerReupload(${i})"><i class="fas fa-upload"></i> ${hasDoc?'อัปโหลดใหม่':'แนบเพิ่ม'}</button>
+          <button type="button" class="btn-card-action btn-print-pdf" onclick="printRow(${i})"><i class="fas fa-print"></i> PDF</button>
+          <button type="button" class="btn-card-action btn-share-line" onclick="shareModal(${i})"><i class="fab fa-line"></i> ส่งต่อ</button>
+        </div>
+      </div>`;
+    }).join('') || '<div class="card empty">ยังไม่มีประวัติการลา</div>';
+  }
 }
 
 function previewDoc(idx){
@@ -159,6 +265,7 @@ function previewDoc(idx){
 }
 function triggerReupload(idx){ currentReuploadIdx = idx; $('reuploadFileInput').value=''; $('reuploadFileInput').click(); }
 function initReuploadListener(){
+  if (!$('reuploadFileInput')) return;
   $('reuploadFileInput').onchange = e => {
     const f = e.target.files[0]; if(!f||currentReuploadIdx===null) return;
     const rd = new FileReader();
