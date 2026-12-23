@@ -6,7 +6,7 @@ let isOtHistoryLoaded = false;
 let isFetchingOtHistory = false;
 
 function showOtTab(id) {
-  const buttons = document.querySelectorAll('[data-otab], #otPage [data-tab], [data-tab^="otTab"]');
+  const buttons = document.querySelectorAll('[data-ottab], #otPage [data-tab], [data-tab^="otTab"]');
   buttons.forEach(b => {
     const targetId = b.dataset.otab || b.dataset.tab;
     const on = targetId === id;
