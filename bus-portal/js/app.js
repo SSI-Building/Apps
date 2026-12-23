@@ -15,6 +15,7 @@ const LEAVE_CONFIG = {
 
 const SESSION_KEY = 'portal-session';
 let pendingLineUserId = '';
+let liffInitialized = false;
 let MOCK_USER = { empId: "-", name: "พนักงาน", position: "-", dept: "-", role: "user" };
 
 // ===== Helper พื้นฐาน =====
@@ -44,6 +45,29 @@ function formatMinutesObject(minutes) {
 function displayZeroAsDash(v) { return v === 0 ? '-' : v; }
 
 // ===== ระบบ Auth (Login / Register / Logout) =====
+function clearAllAuthStorage() {
+  try {
+    sessionStorage.removeItem(SESSION_KEY);
+    sessionStorage.removeItem('lineUserId');
+    sessionStorage.removeItem('adminName');
+    localStorage.removeItem(SESSION_KEY);
+    localStorage.removeItem('empId');
+    localStorage.removeItem('empName');
+    localStorage.removeItem('leaveSet1');
+    localStorage.removeItem('leaveSet2');
+  } catch (e) {}
+}
+
+async function initLiffOnce() {
+  if (typeof liff === 'undefined') return false;
+  if (!liffInitialized) {
+    await liff.init({ liffId: AUTH_CONFIG.LIFF_ID });
+    liffInitialized = true;
+  }
+  if (liff.ready) await liff.ready;
+  return true;
+}
+
 function switchAuthView(viewId){
   ['authLoginView','authRegUserView','authRegAdminView'].forEach(id => {
     const el = $(id);
@@ -71,13 +95,12 @@ function enterApp(user){
   MOCK_USER = { ...user };
   if (user.empId && user.empId !== '-') {
     try { localStorage.setItem('empId', user.empId); } catch (e) {}
-    try { localStorage.setItem(SESSION_KEY, JSON.stringify(user)); } catch (e) {}
   }
 
-  $('employeeName').textContent = user.name || user.empId || 'พนักงาน';
+  if ($('employeeName')) $('employeeName').textContent = user.name || user.empId || 'พนักงาน';
 
   const roleLabel = user.role === 'admin' ? 'Admin' : 'Employee';
-  $('employeeMeta').textContent = user.empId ? `${roleLabel} · ${user.empId}` : roleLabel;
+  if ($('employeeMeta')) $('employeeMeta').textContent = user.empId ? `${roleLabel} · ${user.empId}` : roleLabel;
 
   const avatarEl = $('userAvatar');
   if (avatarEl) {
@@ -88,8 +111,8 @@ function enterApp(user){
     }
   }
 
-  $('authScreen').classList.add('hidden');
-  $('mainApp').classList.remove('hidden');
+  if ($('authScreen')) $('authScreen').classList.add('hidden');
+  if ($('mainApp')) $('mainApp').classList.remove('hidden');
   openPage('homePage');
 
   if (user.lineUserId) {
@@ -108,12 +131,14 @@ function enterApp(user){
 }
 
 // 1. ล็อคอินด้วย LINE LIFF (ใช้ร่วมกันทั้ง User และ Admin)
-async function loginWithLine(role){
+async function loginWithLine(role) {
   showLoading(true, role === 'admin' ? 'กำลังตรวจสอบสิทธิ์ Admin...' : 'กำลังเชื่อมต่อ LINE...');
   try {
-    await liff.init({ liffId: AUTH_CONFIG.LIFF_ID });
+    const ok = await initLiffOnce();
+    if (!ok) throw new Error('ไม่พบ LIFF SDK');
+
     if (!liff.isLoggedIn()) {
-      // ไม่ส่ง redirectUri ที่อาจไม่ตรงกับ Endpoint ใน LINE Developers Console
+      clearAllAuthStorage();
       liff.login();
       return;
     }
@@ -142,7 +167,6 @@ async function loginWithLine(role){
           role: 'user'
         };
         sessionStorage.setItem(SESSION_KEY, JSON.stringify(user));
-        try { localStorage.setItem(SESSION_KEY, JSON.stringify(user)); } catch (e) {}
         enterApp(user);
         showToast(`ยินดีต้อนรับ ${user.name}`);
       } else {
@@ -165,7 +189,6 @@ async function loginWithLine(role){
         };
         sessionStorage.setItem("adminName", admin.name);
         sessionStorage.setItem(SESSION_KEY, JSON.stringify(admin));
-        try { localStorage.setItem(SESSION_KEY, JSON.stringify(admin)); } catch (e) {}
         enterApp(admin);
       } else {
         switchAuthView('authRegAdminView');
@@ -174,7 +197,11 @@ async function loginWithLine(role){
     }
   } catch (e) {
     console.error(e);
-    Swal.fire('เกิดข้อผิดพลาด', `ไม่สามารถเชื่อมต่อ LINE Login (${role}) ได้`, 'error');
+    clearAllAuthStorage();
+    if ($('mainApp')) $('mainApp').classList.add('hidden');
+    if ($('authScreen')) $('authScreen').classList.remove('hidden');
+    switchAuthView('authLoginView');
+    Swal.fire('เกิดข้อผิดพลาด', `ไม่สามารถเชื่อมต่อ LINE Login (${role}) ได้ กรุณาล็อกอินใหม่`, 'error');
   } finally {
     showLoading(false);
     if (typeof forceHideLoading === 'function') forceHideLoading();
@@ -182,7 +209,7 @@ async function loginWithLine(role){
 }
 
 // 2. Admin ล็อคอินด้วย Username / Password
-function handleAdminPasswordLogin(e){
+function handleAdminPasswordLogin(e) {
   e.preventDefault();
   const username = val('adminUsername').trim();
   const password = val('adminPassword').trim();
@@ -193,7 +220,6 @@ function handleAdminPasswordLogin(e){
     if (username === "adminbus" && password === "abc@12345") {
       const admin = { empId: 'ADMIN', name: 'Admin BUS', position: 'ผู้ดูแลระบบ', dept: 'Admin', role: 'admin' };
       sessionStorage.setItem(SESSION_KEY, JSON.stringify(admin));
-      try { localStorage.setItem(SESSION_KEY, JSON.stringify(admin)); } catch (e) {}
       enterApp(admin);
     } else {
       showToast('รหัสผ่านหรือชื่อผู้ใช้ไม่ถูกต้อง');
@@ -202,7 +228,7 @@ function handleAdminPasswordLogin(e){
 }
 
 // 3. ลงทะเบียน User / Admin
-async function submitRegister(e, role){
+async function submitRegister(e, role) {
   e.preventDefault();
   const empId = val(role === 'admin' ? 'regAdminEmpId' : 'regUserEmpId').trim();
   const lineUserId = pendingLineUserId || sessionStorage.getItem('lineUserId') || '';
@@ -238,8 +264,8 @@ async function submitRegister(e, role){
   }
 }
 
-// 4. ออกจากระบบ -> ล้างข้อมูลทั้งหมดและกลับไปหน้าล็อกอินของแอป (ไม่ยิง liff.login ซ้อนจนเกิด 400)
-function handleLogout(){
+// 4. ออกจากระบบ -> ล้างทุกอย่างและกลับหน้าล็อกอิน (ไม่ยิง liff.login ซ้อน)
+function handleLogout() {
   Swal.fire({
     title: 'ออกจากระบบ?',
     text: 'ระบบจะล้างเซสชันและกลับไปหน้าล็อกอิน',
@@ -251,26 +277,14 @@ function handleLogout(){
     if (!res.isConfirmed) return;
     showLoading(true, 'กำลังออกจากระบบ...');
 
-    try {
-      sessionStorage.removeItem(SESSION_KEY);
-      sessionStorage.removeItem('lineUserId');
-      sessionStorage.removeItem('adminName');
-      localStorage.removeItem(SESSION_KEY);
-      localStorage.removeItem('empId');
-      localStorage.removeItem('empName');
-      localStorage.removeItem('leaveSet1');
-      localStorage.removeItem('leaveSet2');
-    } catch (e) {}
-
+    clearAllAuthStorage();
     MOCK_USER = { empId: "-", name: "พนักงาน", position: "-", dept: "-", role: "user" };
     pendingLineUserId = '';
 
     try {
-      if (typeof liff !== 'undefined') {
-        if (liff.ready) await liff.ready;
-        if (liff.isLoggedIn && liff.isLoggedIn() && typeof liff.logout === 'function') {
-          liff.logout();
-        }
+      const ok = await initLiffOnce();
+      if (ok && liff.isLoggedIn && liff.isLoggedIn() && typeof liff.logout === 'function') {
+        liff.logout();
       }
     } catch (e) {
       console.warn('LIFF logout error:', e);
@@ -285,20 +299,49 @@ function handleLogout(){
   });
 }
 
-// ตรวจสอบ Session ตอนเปิดเว็บ
-function checkAuthSession(){
+// ตรวจสอบ Session ตอนเปิดเว็บ -> ต้องสอดคล้องกับสถานะ LIFF จริง
+async function checkAuthSession() {
+  showLoading(true, 'กำลังตรวจสอบเซสชัน...');
+  let entered = false;
   try {
-    const saved = sessionStorage.getItem(SESSION_KEY) || localStorage.getItem(SESSION_KEY);
-    if (saved) {
-      enterApp(JSON.parse(saved));
+    let saved = null;
+    try {
+      const raw = sessionStorage.getItem(SESSION_KEY);
+      if (raw) saved = JSON.parse(raw);
+    } catch (e) {}
+
+    if (saved && saved.role === 'admin' && !saved.lineUserId) {
+      enterApp(saved);
+      entered = true;
       return;
     }
-  } catch(e){}
-  if ($('mainApp')) $('mainApp').classList.add('hidden');
-  if ($('authScreen')) $('authScreen').classList.remove('hidden');
-  switchAuthView('authLoginView');
-  showLoading(false);
-  if (typeof forceHideLoading === 'function') forceHideLoading();
+
+    const ok = await initLiffOnce();
+    if (ok && liff.isLoggedIn && liff.isLoggedIn()) {
+      const token = typeof liff.getAccessToken === 'function' ? liff.getAccessToken() : '';
+      if (token && saved && saved.lineUserId) {
+        enterApp(saved);
+        entered = true;
+        return;
+      }
+      await loginWithLine(saved?.role === 'admin' ? 'admin' : 'user');
+      entered = !$('mainApp')?.classList.contains('hidden');
+      return;
+    }
+
+    clearAllAuthStorage();
+  } catch (e) {
+    console.warn('checkAuthSession error:', e);
+    clearAllAuthStorage();
+  } finally {
+    if (!entered) {
+      if ($('mainApp')) $('mainApp').classList.add('hidden');
+      if ($('authScreen')) $('authScreen').classList.remove('hidden');
+      switchAuthView('authLoginView');
+    }
+    showLoading(false);
+    if (typeof forceHideLoading === 'function') forceHideLoading();
+  }
 }
 
 // ===== ระบบลาออนไลน์ (เชื่อมต่อสิทธิ์จริง + คำนวณเวลา + ย่อรูป + ส่งข้อมูลจริง) =====
