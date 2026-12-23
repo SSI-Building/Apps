@@ -6,13 +6,29 @@ let isOtHistoryLoaded = false;
 let isFetchingOtHistory = false;
 
 function showOtTab(id) {
-  document.querySelectorAll('[data-otab]').forEach(b => {
-    const on = b.dataset.otab === id;
-    b.setAttribute('aria-pressed', on);
-    if ($(b.dataset.otab)) $(b.dataset.otab).hidden = !on;
+  const buttons = document.querySelectorAll('[data-otab], #otPage [data-tab], [data-tab^="otTab"]');
+  buttons.forEach(b => {
+    const targetId = b.dataset.otab || b.dataset.tab;
+    const on = targetId === id;
+    b.setAttribute('aria-pressed', String(on));
+    b.setAttribute('aria-selected', String(on));
+    b.classList.toggle('active', on);
+    const panel = $(targetId);
+    if (panel) panel.hidden = !on;
   });
-  if (id === 'otTabHistory' && !isOtHistoryLoaded) {
-    fetchOtHistory();
+
+  const formPanel = $('otTabForm');
+  const histPanel = $('otTabHistory');
+  if (formPanel && histPanel && id !== 'otTabForm' && id !== 'otTabHistory') {
+    formPanel.hidden = true;
+    histPanel.hidden = false;
+  }
+
+  if (id === 'otTabHistory') {
+    renderOt();
+    if (!isOtHistoryLoaded) {
+      fetchOtHistory();
+    }
   } else {
     renderOt();
   }
@@ -72,6 +88,7 @@ async function fetchOtHistory() {
 
     if (!qs.toString()) {
       otHistoryRows = [];
+      isOtHistoryLoaded = false;
       renderOt();
       return;
     }
