@@ -102,7 +102,7 @@ function previewFormDoc(input){
 function initSignaturePad(){
   const sigCanvas = $('sigCanvas');
   if(!sigCanvas) return;
-  sigCanvas.style.touchAction = 'none'; // ป้องกันหน้าจอเลื่อนตอนใช้นิ้วเซ็น
+  sigCanvas.style.touchAction = 'none';
   const sigCtx = sigCanvas.getContext('2d');
   const pos = e => {
     const r = sigCanvas.getBoundingClientRect();
@@ -122,7 +122,7 @@ function initSignaturePad(){
     const p = pos(e);
     sigCtx.beginPath();
     sigCtx.moveTo(p.x, p.y);
-    sigCtx.lineTo(p.x, p.y); // รองรับการจิ้มจุดเดียว
+    sigCtx.lineTo(p.x, p.y);
     sigCtx.stroke();
     sigDirty = true;
     if ($('sigStatus')) $('sigStatus').textContent = 'เซ็นชื่อแล้ว ✓';
@@ -155,7 +155,6 @@ function resizeSigCanvas(){
   const targetW = Math.round(rect.width);
   const targetH = 150;
 
-  // ถ้าขนาดเท่าเดิมอยู่แล้ว ไม่ต้องล้าง canvas (ป้องกันลายเซ็นหายบนคอม)
   if (sigCanvas.width === targetW && sigCanvas.height === targetH) {
     const sigCtx = sigCanvas.getContext('2d');
     sigCtx.lineWidth = 2.5;
@@ -165,7 +164,6 @@ function resizeSigCanvas(){
     return;
   }
 
-  // ถ้ามีการเซ็นไว้แล้ว ให้เซฟภาพเก็บไว้ก่อนปรับขนาด
   let backupData = null;
   if (sigDirty && sigCanvas.width > 0 && sigCanvas.height > 0) {
     try { backupData = sigCanvas.toDataURL('image/png'); } catch (e) {}
@@ -180,7 +178,6 @@ function resizeSigCanvas(){
   sigCtx.lineJoin = 'round';
   sigCtx.strokeStyle = '#073b2e';
 
-  // วาดลายเซ็นเดิมกลับคืนมา
   if (backupData) {
     const img = new Image();
     img.onload = () => {
@@ -220,7 +217,6 @@ async function submitLeaveForm(e){
   let finalLeaveType = type;
   let slNoticeHtml = '';
 
-  // เช็กสิทธิ์ SL1 (ลาป่วยได้เงิน) ถ้าเลือกประเภท SL หรือ SL1
   if (type === 'SL' || type === 'SL1') {
     if (!isHistoryLoaded) {
       forceShowLoading("กำลังตรวจสอบสิทธิ์ลาป่วย SL1...");
@@ -247,7 +243,6 @@ async function submitLeaveForm(e){
     }
   }
 
-  // บังคับแนบเอกสารเฉพาะ SL1 เท่านั้น (SL2 ไม่ต้องแนบเพราะไม่ได้เงิน)
   if (finalLeaveType === 'SL1' && hasDoc !== 'มี') {
     return Swal.fire({
       icon: 'warning',
@@ -342,6 +337,7 @@ async function fetchLeaveHistory() {
       leaveHistoryRows = [];
       isHistoryLoaded = true;
       renderLeave();
+      if (typeof updateBellBadge === 'function') updateBellBadge();
       return;
     }
 
@@ -350,6 +346,7 @@ async function fetchLeaveHistory() {
     isHistoryLoaded = true;
     renderLeave();
     if (typeof renderRecentAll === 'function') renderRecentAll();
+    if (typeof updateBellBadge === 'function') updateBellBadge();
   } catch (err) {
     console.error("fetchLeaveHistory error:", err);
     if (listEl) listEl.innerHTML = `<div class="card empty" style="color:#e74c3c;">❌ เกิดข้อผิดพลาดในการโหลดข้อมูล</div>`;
@@ -386,7 +383,6 @@ function leaveStatusInfo(s){
     : ['รออนุมัติ','pending'];
 }
 
-// รวมนาที SL1 ที่ "อนุมัติแล้ว (approved)" โดยไม่ต้องเช็ก N1, N2, N3
 function getUsedSL1Minutes() {
   if (!Array.isArray(leaveHistoryRows)) return 0;
   return leaveHistoryRows.reduce((sum, row) => {
@@ -910,7 +906,6 @@ async function checkAutoDownloadMode() {
   const uuid = params.get("uuid") || "";
   const createTime = params.get("ct") || "";
 
-  // ซ่อนหน้า Login และหน้าแอปหลักชั่วคราว
   if ($('authScreen')) $('authScreen').classList.add('hidden');
   if ($('mainApp')) $('mainApp').classList.add('hidden');
   forceShowLoading(isShare ? "กำลังเตรียมไฟล์ PDF สำหรับส่งต่อ..." : "กำลังสร้างและดาวน์โหลดไฟล์ใบลา PDF...");
@@ -1014,7 +1009,6 @@ function checkReturnFromPdf() {
     try { localStorage.setItem("empId", empIdFromUrl); } catch (e) {}
   }
 
-  // ล้าง query param เพื่อไม่ให้ติดลูปตอนกดรีเฟรช/ย้อนกลับซ้ำ
   try {
     const cleanUrl = window.location.href.split("?")[0] + window.location.hash;
     window.history.replaceState({}, document.title, cleanUrl);
@@ -1037,7 +1031,6 @@ function checkReturnFromPdf() {
   }
 }
 
-// ฟังก์ชันรอให้ระบบล็อกอินเสร็จ แล้วค่อยดึงประวัติการลามาแสดงในหน้าแรกทันที
 function autoFetchHistoryWhenReady(retry = 0) {
   if (isHistoryLoaded) return;
 
@@ -1049,13 +1042,11 @@ function autoFetchHistoryWhenReady(retry = 0) {
     return;
   }
 
-  // ถ้ายังไม่ล็อกอินเสร็จ ให้รอ 0.5 วินาทีแล้วเช็กใหม่ (สูงสุด 5 วินาที)
   if (retry < 10) {
     setTimeout(() => autoFetchHistoryWhenReady(retry + 1), 500);
   }
 }
 
-// เรียกทำงานอัตโนมัติ
 document.addEventListener("DOMContentLoaded", () => {
   checkAutoDownloadMode().then((handled) => {
     if (!handled) {
