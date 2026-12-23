@@ -110,7 +110,7 @@ async function loginWithLine(role){
   try {
     await liff.init({ liffId: AUTH_CONFIG.LIFF_ID });
     if (!liff.isLoggedIn()) {
-      liff.login();
+      liff.login({ redirectUri: `https://liff.line.me/${AUTH_CONFIG.LIFF_ID}` });
       return;
     }
 
@@ -232,28 +232,52 @@ async function submitRegister(e, role){
   }
 }
 
-// 4. ออกจากระบบ
+// 4. ออกจากระบบ -> ล้างข้อมูลทั้งหมดและกลับไปหน้าแรกล็อกอินทันที
 function handleLogout(){
   Swal.fire({
     title: 'ออกจากระบบ?',
+    text: 'ระบบจะออกจากระบบและเปิดหน้าล็อกอินใหม่ทันที',
     showCancelButton: true,
     confirmButtonText: 'ออกจากระบบ',
     cancelButtonText: 'ยกเลิก',
     confirmButtonColor: '#ef4444'
-  }).then(res => {
+  }).then(async res => {
     if (!res.isConfirmed) return;
-    sessionStorage.removeItem(SESSION_KEY);
+    showLoading(true, 'กำลังออกจากระบบ...');
+
     try {
+      sessionStorage.removeItem(SESSION_KEY);
+      sessionStorage.removeItem('lineUserId');
+      sessionStorage.removeItem('adminName');
       localStorage.removeItem(SESSION_KEY);
       localStorage.removeItem('empId');
+      localStorage.removeItem('empName');
+      localStorage.removeItem('leaveSet1');
+      localStorage.removeItem('leaveSet2');
     } catch (e) {}
-    if (typeof liff !== 'undefined' && liff.isLoggedIn && liff.isLoggedIn()) {
-      liff.logout();
+
+    MOCK_USER = { empId: "-", name: "พนักงาน", position: "-", dept: "-", role: "user" };
+    pendingLineUserId = '';
+
+    const cleanUrl = window.location.href.split("?")[0].split("#")[0];
+    const liffUrl = `https://liff.line.me/${AUTH_CONFIG.LIFF_ID}`;
+
+    try {
+      if (typeof liff !== 'undefined') {
+        if (liff.ready) await liff.ready;
+        if (liff.isLoggedIn && liff.isLoggedIn() && typeof liff.logout === 'function') {
+          liff.logout();
+        }
+        if (typeof liff.login === 'function') {
+          liff.login({ redirectUri: liffUrl });
+          return;
+        }
+      }
+    } catch (e) {
+      console.warn('LIFF logout/login error:', e);
     }
-    $('mainApp').classList.add('hidden');
-    $('authScreen').classList.remove('hidden');
-    switchAuthView('authLoginView');
-    showToast('ออกจากระบบเรียบร้อย');
+
+    window.location.replace(cleanUrl);
   });
 }
 
@@ -864,7 +888,7 @@ function openNotificationsModal() {
               <div style="font-weight:700;font-size:14px;color:#eef7f2">${escapeHtml(item.title)}</div>
               <div style="font-size:12px;color:#93aba0">${escapeHtml(item.sub)}</div>
             </div>
-            <span style="flex:none;font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:999px;color:${color};background:${bg}">${label}</span>
+            <span style="flex:none;font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:999px;color:${color};background-color:${bg}">${label}</span>
           </div>
         `;
       }).join('')
