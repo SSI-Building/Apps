@@ -15,6 +15,29 @@ function getReturnLineUrl(empId = "") {
   return `${BASE_RETURN_LIFF_URL}?${params.toString()}`;
 }
 
+// ตัวกลางเปิดลิงก์เบราว์เซอร์ภายนอก (กัน LIFF บล็อกหรือเงียบไม่เด้งบนมือถือ)
+function openExternalBrowserUrl(url) {
+  try {
+    if (typeof showToast === "function") showToast("กำลังเปิดเบราว์เซอร์ภายนอก...");
+  } catch (e) {}
+
+  try {
+    if (typeof liff !== "undefined" && liff.isInClient && liff.isInClient() && typeof liff.openWindow === "function") {
+      liff.openWindow({ url, external: true });
+      // เผื่อบางเครื่องที่ LIFF ไม่ยอมเปิดหน้าต่างใหม่ ให้เด้งต่อในอีก 1.2 วิ
+      setTimeout(() => {
+        if (!document.hidden) window.location.assign(url);
+      }, 1200);
+      return;
+    }
+  } catch (e) {}
+
+  const win = window.open(url, "_blank", "noopener,noreferrer");
+  if (!win) {
+    window.location.assign(url);
+  }
+}
+
 const leaveQuota = {
   AL: { label: "พักร้อน (AL)", total: 10, used: 2 },
   SL: { label: "ลาป่วย (SL)", total: 30, used: 1 },
@@ -861,12 +884,24 @@ function drawSingleLeavePage(doc, rowData) {
 async function printRow(idx) {
   const rowData = leaveHistoryRows[idx];
   if (!rowData) return;
-  const isInLineApp = (typeof liff !== "undefined" && liff.isInClient && liff.isInClient()) || /Line\//i.test(navigator.userAgent);
+
+  const isInLineApp =
+    (typeof liff !== "undefined" && liff.isInClient && liff.isInClient()) ||
+    /Line\//i.test(navigator.userAgent);
+
   if (isInLineApp) {
     const baseUrl = window.location.href.split("?")[0].split("#")[0];
-    const url = `${baseUrl}?downloadPdf=1&empId=${encodeURIComponent(rowData[0]||"")}&uuid=${encodeURIComponent(rowData[19]||"")}&ct=${encodeURIComponent(rowData[11]||"")}`;
-    return liff.openWindow ? liff.openWindow({ url, external: true }) : window.open(url, "_blank");
+    const params = new URLSearchParams({
+      downloadPdf: "1",
+      empId: rowData[0] || "",
+      uuid: rowData[19] || "",
+      ct: rowData[11] || "",
+      openExternalBrowser: "1"
+    });
+    openExternalBrowserUrl(`${baseUrl}?${params.toString()}`);
+    return;
   }
+
   forceShowLoading("กำลังสร้างไฟล์ใบลา PDF...");
   try {
     const { jsPDF } = window.jspdf;
@@ -895,11 +930,20 @@ async function shareModal(idx) {
     denyButtonColor: '#06C755'
   });
   if (res.isConfirmed) {
-    const isInLineApp = (typeof liff !== "undefined" && liff.isInClient && liff.isInClient()) || /Line\//i.test(navigator.userAgent);
+    const isInLineApp =
+      (typeof liff !== "undefined" && liff.isInClient && liff.isInClient()) ||
+      /Line\//i.test(navigator.userAgent);
     if (isInLineApp) {
       const baseUrl = window.location.href.split("?")[0].split("#")[0];
-      const url = `${baseUrl}?sharePdf=1&empId=${encodeURIComponent(rowData[0]||"")}&uuid=${encodeURIComponent(rowData[19]||"")}&ct=${encodeURIComponent(rowData[11]||"")}`;
-      return liff.openWindow ? liff.openWindow({ url, external: true }) : window.open(url, "_blank");
+      const params = new URLSearchParams({
+        sharePdf: "1",
+        empId: rowData[0] || "",
+        uuid: rowData[19] || "",
+        ct: rowData[11] || "",
+        openExternalBrowser: "1"
+      });
+      openExternalBrowserUrl(`${baseUrl}?${params.toString()}`);
+      return;
     }
     printRow(idx);
   } else if (res.isDenied) {
