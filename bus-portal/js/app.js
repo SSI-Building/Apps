@@ -66,13 +66,13 @@ function showLoading(show, text='กำลังดำเนินการ...')
 
 function enterApp(user){
   MOCK_USER = { ...user };
-  // เก็บ empId ลง localStorage เพื่อให้โมดูลประวัติการลาดึงไปใช้ได้ทันที
   if (user.empId && user.empId !== '-') {
     try { localStorage.setItem('empId', user.empId); } catch (e) {}
+    try { localStorage.setItem(SESSION_KEY, JSON.stringify(user)); } catch (e) {}
   }
 
   $('employeeName').textContent = user.name || user.empId || 'พนักงาน';
-  
+
   const roleLabel = user.role === 'admin' ? 'Admin' : 'Employee';
   $('employeeMeta').textContent = user.empId ? `${roleLabel} · ${user.empId}` : roleLabel;
 
@@ -89,7 +89,6 @@ function enterApp(user){
   $('mainApp').classList.remove('hidden');
   openPage('homePage');
 
-  // ดึงสิทธิ์การลาคงเหลือจริงจาก Google Sheets ทันทีที่เข้าแอป
   if (user.lineUserId) {
     fetchLeaveBalance(user.lineUserId);
   } else {
@@ -100,7 +99,6 @@ function enterApp(user){
     } catch (e) {}
   }
 
-  // ดึงประวัติการลามาแสดงในหัวข้อ "รายการล่าสุด" หน้าแรกทันทีที่เข้าแอป
   if (typeof fetchLeaveHistory === "function") {
     fetchLeaveHistory();
   }
@@ -140,6 +138,7 @@ async function loginWithLine(role){
           role: 'user'
         };
         sessionStorage.setItem(SESSION_KEY, JSON.stringify(user));
+        try { localStorage.setItem(SESSION_KEY, JSON.stringify(user)); } catch (e) {}
         enterApp(user);
         showToast(`ยินดีต้อนรับ ${user.name}`);
       } else {
@@ -162,6 +161,7 @@ async function loginWithLine(role){
         };
         sessionStorage.setItem("adminName", admin.name);
         sessionStorage.setItem(SESSION_KEY, JSON.stringify(admin));
+        try { localStorage.setItem(SESSION_KEY, JSON.stringify(admin)); } catch (e) {}
         enterApp(admin);
       } else {
         switchAuthView('authRegAdminView');
@@ -188,6 +188,7 @@ function handleAdminPasswordLogin(e){
     if (username === "adminbus" && password === "abc@12345") {
       const admin = { empId: 'ADMIN', name: 'Admin BUS', position: 'ผู้ดูแลระบบ', dept: 'Admin', role: 'admin' };
       sessionStorage.setItem(SESSION_KEY, JSON.stringify(admin));
+      try { localStorage.setItem(SESSION_KEY, JSON.stringify(admin)); } catch (e) {}
       enterApp(admin);
     } else {
       showToast('รหัสผ่านหรือชื่อผู้ใช้ไม่ถูกต้อง');
@@ -242,6 +243,10 @@ function handleLogout(){
   }).then(res => {
     if (!res.isConfirmed) return;
     sessionStorage.removeItem(SESSION_KEY);
+    try {
+      localStorage.removeItem(SESSION_KEY);
+      localStorage.removeItem('empId');
+    } catch (e) {}
     if (typeof liff !== 'undefined' && liff.isLoggedIn && liff.isLoggedIn()) {
       liff.logout();
     }
@@ -255,7 +260,7 @@ function handleLogout(){
 // ตรวจสอบ Session ตอนเปิดเว็บ
 function checkAuthSession(){
   try {
-    const saved = sessionStorage.getItem(SESSION_KEY);
+    const saved = sessionStorage.getItem(SESSION_KEY) || localStorage.getItem(SESSION_KEY);
     if (saved) {
       enterApp(JSON.parse(saved));
       return;
@@ -279,7 +284,6 @@ async function fetchLeaveBalance(lineUserId) {
     localStorage.setItem("leaveSet1", JSON.stringify(data.set1));
     localStorage.setItem("leaveSet2", JSON.stringify(data.set2));
 
-    // อัปเดตข้อมูลพนักงานจริงจากชีต (empId, name, position)
     if (data.set1 && data.set1.length >= 3) {
       MOCK_USER.empId = data.set1[0] || MOCK_USER.empId;
       MOCK_USER.name = data.set1[1] || MOCK_USER.name;
@@ -299,7 +303,6 @@ async function fetchLeaveBalance(lineUserId) {
   }
 }
 
-// วาดตารางสิทธิ์ลาคงเหลือ / ใช้แล้ว (รองรับ id="remainTable" และ id="usedTable")
 function renderLeaveQuotaFromSet(set1, set2) {
   if (!set1 || !set2) return;
   const remainRows = [
@@ -330,7 +333,6 @@ function renderLeaveQuotaFromSet(set1, set2) {
   if ($('usedTable')) $('usedTable').innerHTML = makeRowsHtml(usedRows);
 }
 
-// คำนวณเวลาลา (จันทร์-ศุกร์ 08:00-12:00 / 13:00-17:00, เสาร์ 08:00-12:00 / 13:00-16:00 ปัดเต็มวันถ้า >= 420 นาที)
 function calculateLeaveMinutes(sDate, sTime, eDate, eTime) {
   if (!sDate || !sTime || !eDate || !eTime) return 0;
   const start = new Date(`${sDate}T${sTime}`);
@@ -368,7 +370,6 @@ function calculateLeaveMinutes(sDate, sTime, eDate, eTime) {
   return Math.round(totalMinutes);
 }
 
-// ย่อขนาดรูปภาพก่อนส่ง (ลายเซ็น=PNG โปร่งใส, เอกสารประกอบ=JPEG คุณภาพ 0.7)
 function compressDataUrl(dataUrl, maxWidth = 800, isDoc = false) {
   return new Promise((resolve) => {
     if (!dataUrl) return resolve("");
@@ -390,7 +391,6 @@ function compressDataUrl(dataUrl, maxWidth = 800, isDoc = false) {
   });
 }
 
-// ส่งใบลาจริงเข้า Google Apps Script (ใช้โครงสร้างเดียวกับ preview.html เดิม)
 async function submitLeaveRequestToGAS(leaveData) {
   const leaveMinutes = parseFloat(leaveData.leaveMinutes) || 0;
   if (leaveMinutes <= 0) {
@@ -407,7 +407,7 @@ async function submitLeaveRequestToGAS(leaveData) {
 
   const rawType = String(leaveData.leaveType || '').trim().toUpperCase();
   const isAL = rawType.startsWith("AL");
-  const isSL = rawType.startsWith("SL"); // รองรับทั้ง SL, SL1, SL2
+  const isSL = rawType.startsWith("SL");
   const isBL = rawType.startsWith("BL");
 
   let maxMinutes = 0;
@@ -427,7 +427,6 @@ async function submitLeaveRequestToGAS(leaveData) {
       ? await compressDataUrl(leaveData.documentData, 900, true)
       : "";
 
-    // คำนวณตัดสิทธิ์ในชุด local (รองรับทั้ง AL/AL1, SL/SL1/SL2, BL/BL1/BL2)
     if (isAL) {
       set2[3] = (parseFloat(set2[3]) || 0) + leaveMinutes;
       set1[3] = (parseFloat(set1[3]) || 0) - leaveMinutes;
@@ -442,7 +441,6 @@ async function submitLeaveRequestToGAS(leaveData) {
     const usedTotal = (parseFloat(set2[3]) || 0) + (parseFloat(set2[4]) || 0) + (parseFloat(set2[5]) || 0);
     const balanceTotal = (parseFloat(set1[3]) || 0) + (parseFloat(set1[4]) || 0) + (parseFloat(set1[5]) || 0);
 
-    // แปลงรหัสประเภทการลาตามเงื่อนไขเดิม (ถ้าเป็น SL1/SL2 จาก leave.js อยู่แล้วจะใช้ค่าเดิม)
     const mappedLeaveType =
       rawType === "AL" ? "AL1" :
       rawType === "BL" ? (leaveData.hasDocument === "มี" ? "BL1" : "BL2") :
@@ -558,6 +556,8 @@ function renderRecentAll(){
       </div>
     </div>`;
   }).join('') || '<div class="card empty">ยังไม่มีคำขอ</div>';
+
+  if (typeof updateBellBadge === 'function') updateBellBadge();
 }
 
 // เมนูหลัก Bento
@@ -787,15 +787,6 @@ if ($('tones')) $('tones').innerHTML=TONES.map(([,card,n],i)=>swatch(i,i<4?card:
 try{theme={...DEFAULT,...JSON.parse(localStorage.getItem(THEME_KEY))}}catch(e){}
 setTheme({});
 
-// Init
-tick(); setInterval(tick, 1000);
-if (typeof initSignaturePad === 'function') initSignaturePad();
-if (typeof initReuploadListener === 'function') initReuploadListener();
-if (typeof renderLeave === 'function') renderLeave();
-if (typeof renderOt === 'function') renderOt();
-if (typeof renderTime === 'function') renderTime();
-if (typeof renderRecentAll === 'function') renderRecentAll();
-checkAuthSession();
 // ===== กล่องรวมการแจ้งเตือนสถานะคำขอ (ไม่ต้องแก้หลังบ้าน) =====
 function getNotificationItems() {
   const items = [];
@@ -846,7 +837,6 @@ function updateBellBadge() {
   const badge = $('bellBadge');
   if (!badge) return;
   const items = getNotificationItems();
-  // นับเฉพาะรายการที่อัปเดตสถานะแล้ว (อนุมัติแล้ว / ไม่อนุมัติ) หรือเปลี่ยนเป็น items.length ถ้านับทั้งหมด
   const actionableCount = items.filter(i => i.status === 'approved' || i.status === 'rejected' || i.status === 'reject').length;
 
   if (actionableCount > 0) {
@@ -901,3 +891,13 @@ function openNotificationsModal() {
     }
   });
 }
+
+// Init
+tick(); setInterval(tick, 1000);
+if (typeof initSignaturePad === 'function') initSignaturePad();
+if (typeof initReuploadListener === 'function') initReuploadListener();
+if (typeof renderLeave === 'function') renderLeave();
+if (typeof renderOt === 'function') renderOt();
+if (typeof renderTime === 'function') renderTime();
+if (typeof renderRecentAll === 'function') renderRecentAll();
+checkAuthSession();
