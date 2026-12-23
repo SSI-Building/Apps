@@ -66,6 +66,11 @@ function showLoading(show, text='กำลังดำเนินการ...')
 
 function enterApp(user){
   MOCK_USER = { ...user };
+  // เก็บ empId ลง localStorage เพื่อให้โมดูลประวัติการลาดึงไปใช้ได้ทันที
+  if (user.empId && user.empId !== '-') {
+    try { localStorage.setItem('empId', user.empId); } catch (e) {}
+  }
+
   $('employeeName').textContent = user.name || user.empId || 'พนักงาน';
   
   const roleLabel = user.role === 'admin' ? 'Admin' : 'Employee';
@@ -88,12 +93,16 @@ function enterApp(user){
   if (user.lineUserId) {
     fetchLeaveBalance(user.lineUserId);
   } else {
-    // กรณีทดสอบไม่มี lineUserId ให้ลองใช้ข้อมูลเดิมใน localStorage ถ้ามี
     try {
       const s1 = JSON.parse(localStorage.getItem("leaveSet1"));
       const s2 = JSON.parse(localStorage.getItem("leaveSet2"));
       if (s1 && s2) renderLeaveQuotaFromSet(s1, s2);
     } catch (e) {}
+  }
+
+  // ดึงประวัติการลามาแสดงในหัวข้อ "รายการล่าสุด" หน้าแรกทันทีที่เข้าแอป
+  if (typeof fetchLeaveHistory === "function") {
+    fetchLeaveHistory();
   }
 }
 
@@ -276,6 +285,9 @@ async function fetchLeaveBalance(lineUserId) {
       MOCK_USER.name = data.set1[1] || MOCK_USER.name;
       MOCK_USER.position = data.set1[2] || MOCK_USER.position;
       MOCK_USER.dept = "BUS";
+      if (MOCK_USER.empId && MOCK_USER.empId !== '-') {
+        try { localStorage.setItem('empId', MOCK_USER.empId); } catch (e) {}
+      }
       if ($('employeeName')) $('employeeName').textContent = MOCK_USER.name;
       const roleLabel = MOCK_USER.role === 'admin' ? 'Admin' : 'Employee';
       if ($('employeeMeta')) $('employeeMeta').textContent = MOCK_USER.empId ? `${roleLabel} · ${MOCK_USER.empId}` : roleLabel;
