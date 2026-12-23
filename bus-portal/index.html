@@ -8,24 +8,96 @@
 <link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
 <link rel="stylesheet" href="style.css">
-<script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<!-- 1) เพิ่มบรรทัดนี้ใน <head> ต่อจาก jspdf -->
+<script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
 </head>
 <body>
 <div class="wall" id="wall"></div>
 <div id="loading-screen" class="hidden"><div class="loading-spinner"></div><div class="loading-text" id="loadingText">กำลังดำเนินการ...</div></div>
 <input type="file" id="reuploadFileInput" accept="image/*" style="display:none">
 
-<div class="app">
+<!-- 2) แทนที่ส่วน <section id="authScreen"> ทั้งก้อน -->
+<section id="authScreen" class="auth-wrap">
+  <div class="auth-brand">
+    <div class="auth-logo"><i class="fas fa-calendar-alt"></i></div>
+    <h1>BUS EasyLeave</h1>
+    <p>Employee Portal · ระบบบริการพนักงาน</p>
+  </div>
+
+  <!-- ===== มุมมองที่ 1: หน้า Login (User / Admin) ===== -->
+  <div id="authLoginView">
+    <div class="tabs two-tabs" role="group" aria-label="ประเภทผู้ใช้งาน">
+      <button type="button" data-atab="userLoginPane" aria-pressed="true" onclick="showAuthTab('userLoginPane')">User</button>
+      <button type="button" data-atab="adminLoginPane" aria-pressed="false" onclick="showAuthTab('adminLoginPane')">Admin</button>
+    </div>
+
+    <!-- แท็บ User -->
+    <div id="userLoginPane" class="card panel">
+      <button type="button" class="primary line-btn" id="btnLineUser" onclick="loginWithLine('user')">
+        <i class="fab fa-line"></i> Login with LINE
+      </button>
+      <p class="auth-hint">สำหรับพนักงานทั่วไป กดเพื่อเข้าสู่ระบบด้วยบัญชี LINE</p>
+    </div>
+
+    <!-- แท็บ Admin -->
+    <div id="adminLoginPane" class="card panel" hidden>
+      <form onsubmit="handleAdminPasswordLogin(event)">
+        <label>Username
+          <input id="adminUsername" type="text" placeholder="Username" required autocomplete="username">
+        </label>
+        <label>Password
+          <input id="adminPassword" type="password" placeholder="Password" required autocomplete="current-password">
+        </label>
+        <button class="primary" type="submit" id="btnAdminLogin">
+          <i class="fas fa-sign-in-alt"></i> Login
+        </button>
+      </form>
+      <div class="auth-divider"><span>หรือ</span></div>
+      <button type="button" class="primary line-btn" id="btnLineAdmin" onclick="loginWithLine('admin')">
+        <i class="fab fa-line"></i> Login with LINE (Admin)
+      </button>
+    </div>
+  </div>
+
+  <!-- ===== มุมมองที่ 2: ลงทะเบียน User ===== -->
+  <form id="authRegUserView" class="card" hidden onsubmit="submitRegister(event, 'user')">
+    <h2 class="auth-sub-title"><i class="fas fa-user-plus"></i> ลงทะเบียนพนักงาน</h2>
+    <p class="auth-hint" style="margin:0 0 14px">ไม่พบบัญชี LINE ของคุณในระบบ กรุณาผูกรหัสพนักงาน</p>
+    <label>รหัสพนักงาน (Employee ID)
+      <input id="regUserEmpId" type="text" placeholder="เช่น P0123456" required>
+    </label>
+    <button class="primary" type="submit" id="btnRegUser"><i class="fas fa-paper-plane"></i> ลงทะเบียน</button>
+    <button class="ghost" type="button" style="margin-top:10px" onclick="switchAuthView('authLoginView')">
+      <i class="fas fa-arrow-left"></i> ย้อนกลับ
+    </button>
+  </form>
+
+  <!-- ===== มุมมองที่ 3: ลงทะเบียน Admin ===== -->
+  <form id="authRegAdminView" class="card" hidden onsubmit="submitRegister(event, 'admin')">
+    <h2 class="auth-sub-title"><i class="fas fa-user-shield"></i> ลงทะเบียน Admin</h2>
+    <p class="auth-hint" style="margin:0 0 14px">ไม่พบบัญชี LINE ผู้ดูแลระบบ กรุณากรอกรหัสพนักงาน</p>
+    <label>รหัสพนักงาน Admin
+      <input id="regAdminEmpId" type="text" placeholder="เช่น S0234, S ใช้พิมพ์ใหญ่" required>
+    </label>
+    <button class="primary" type="submit" id="btnRegAdmin"><i class="fas fa-paper-plane"></i> ลงทะเบียน Admin</button>
+    <button class="ghost" type="button" style="margin-top:10px" onclick="switchAuthView('authLoginView')">
+      <i class="fas fa-arrow-left"></i> ย้อนกลับ
+    </button>
+  </form>
+</section>
+
+<!-- ===== ตัวแอปหลัก (จะแสดงเมื่อล็อคอินแล้ว) ===== -->
+<div class="app hidden" id="mainApp">
 <header class="hero">
   <div class="top"><b>BUS Employee</b>
-    <button class="bell" type="button" aria-label="การแจ้งเตือน" onclick="refreshPortalData()"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10 21h4"/></svg></button>
+    <button class="bell" type="button" aria-label="การแจ้งเตือน" onclick="showToast('โหมดทดสอบ: ยังไม่เชื่อม LIFF')"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10 21h4"/></svg></button>
   </div>
   <div class="badge">
-    <div class="avatar" id="userAvatar"><span aria-hidden="true"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span></div>
-    <h1 id="employeeName">กำลังโหลด...</h1>
-    <p id="employeeMeta">Employee Portal · LINE LIFF</p>
+    <div class="avatar"><span aria-hidden="true"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span></div>
+    <h1 id="employeeName">คุณพนักงาน (ทดสอบ)</h1>
+    <p id="employeeMeta">Employee Portal · Mock Mode</p>
     <div class="when"><span id="todayText"></span><strong class="clock" id="clock">--:--</strong></div>
   </div>
 </header>
@@ -38,7 +110,7 @@
   <div id="recentList"></div>
 </section>
 
-<!-- ===== ระบบลางาน (3 แท็บ: สิทธิ์ลา / ยื่นใบลา / ประวัติ) ===== -->
+<!-- ===== ระบบลางาน ===== -->
 <section id="leavePage" class="hidden">
   <div class="card page-head"><button class="back" type="button" aria-label="ย้อนกลับ" onclick="goHome()">‹</button><h2>ระบบลางาน</h2></div>
   <div class="tabs three" role="group" aria-label="เมนูระบบลา">
@@ -99,7 +171,7 @@
   </div>
 </section>
 
-<!-- ===== ระบบขอทำโอที (2 แท็บ: ยื่นคำขอ / ประวัติ) ===== -->
+<!-- ===== ระบบขอทำโอที ===== -->
 <section id="otPage" class="hidden">
   <div class="card page-head"><button class="back" type="button" aria-label="ย้อนกลับ" onclick="goHome()">‹</button><h2>ขอทำโอที</h2></div>
   <div class="tabs two-tabs" role="group" aria-label="เมนูขอโอที">
@@ -122,7 +194,7 @@
   </div>
 </section>
 
-<!-- ===== ระบบลืมบันทึกเวลา (2 แท็บ: แจ้งแก้ไข / ประวัติ) ===== -->
+<!-- ===== ระบบลืมบันทึกเวลา ===== -->
 <section id="timePage" class="hidden">
   <div class="card page-head"><button class="back" type="button" aria-label="ย้อนกลับ" onclick="goHome()">‹</button><h2>แจ้งลืมบันทึกเวลา</h2></div>
   <div class="tabs two-tabs" role="group" aria-label="เมนูแจ้งเวลา">
@@ -185,6 +257,7 @@
     </div>
   </div>
   <button class="link reset" type="button" onclick="resetTheme()">คืนค่าเริ่มต้น</button>
+  <button class="ghost logout-btn" type="button" onclick="handleLogout()"><i class="fas fa-sign-out-alt"></i> ออกจากระบบ</button>
 </section>
 </main>
 

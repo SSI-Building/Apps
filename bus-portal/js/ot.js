@@ -27,7 +27,7 @@ function submitOtForm(e){
   e.target.reset();
   showOtTab('otTabHistory');
   renderRecentAll();
-  showToast('ส่งคำขอโอทีสำเร็จ (ยังไม่เชื่อม API โอที)');
+  showToast('ส่งคำขอโอทีสำเร็จ (โหมดทดสอบ)');
 }
 
 function renderOt(){

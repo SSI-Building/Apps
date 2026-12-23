@@ -1,21 +1,17 @@
-// ===== ระบบกลาง (app.js) — เชื่อมต่อ LINE LIFF & Google Apps Script =====
-const APP_CONFIG = {
+// ===== ตั้งค่า LIFF & Google Apps Script URLs =====
+const AUTH_CONFIG = {
   LIFF_ID: "2007956727-6V7DrnMD",
-  API: {
-    USER_LOGIN: "https://script.google.com/macros/s/AKfycbwSxcMHSXrDnhvE8XeL4PElr_3P2fCj27_hkXRgBqh8npe0emiLUuubiUWBPezeLrp6_g/exec",
-    ADMIN_LOGIN: "https://script.google.com/macros/s/AKfycbwZdaR0GvIhfCTJBAlOFg7JjmPos84fZCcFGRmGG2iwsOfbzFsDooNn0eX_JU6w6P4vYQ/exec",
-    REGISTER_USER: "https://script.google.com/macros/s/AKfycbwMq4Q9FzB3lMWbRe5nf9sALQzd7Of_Aig6y1UeRNqkGG0fiHH4ZKHotuS__ilr5dEl_A/exec",
-    REGISTER_ADMIN: "https://script.google.com/macros/s/AKfycbzyaJ59p3ftHgGh9IWj625cJ5t6AamOGuSJG_Lf0VfHiYeDeIlpCiPz5DWnCbOR2bLuYw/exec",
-    GET_BALANCE: "https://script.google.com/macros/s/AKfycbxShF5Jl2wbS5DII2tPSxkk9r0XXImMzWpgdAh4R_OjULTi53CI4qD288UMEj5srJXv6Q/exec",
-    SUBMIT_LEAVE: "https://script.google.com/macros/s/AKfycbznpqwGpflZrMGnB0DNsiW8il56Y41txDDFOAaIAUHJKp1eLhJc4sYDPzBN7g1flk0y/exec",
-    LEAVE_HISTORY: "https://script.google.com/macros/s/AKfycbxLFopyAEdfzkDM02dZhp2oD7h0VtaJNlxTvoP4O6cxMsL_mpw3ZR6iiCcZncN3r8N6ng/exec",
-    GET_FILE_BASE64: "https://script.google.com/macros/s/AKfycbzfMQdmiwDMNo34oa5UPzo8vZRw_d3t3rcuwS_HnxBIfxutlgo9jCOpBW4JN5di3YObgQ/exec"
-  }
+  USER_CHECK_URL: "https://script.google.com/macros/s/AKfycbwSxcMHSXrDnhvE8XeL4PElr_3P2fCj27_hkXRgBqh8npe0emiLUuubiUWBPezeLrp6_g/exec",
+  USER_REG_URL: "https://script.google.com/macros/s/AKfycbwMq4Q9FzB3lMWbRe5nf9sALQzd7Of_Aig6y1UeRNqkGG0fiHH4ZKHotuS__ilr5dEl_A/exec",
+  ADMIN_CHECK_URL: "https://script.google.com/macros/s/AKfycbwZdaR0GvIhfCTJBAlOFg7JjmPos84fZCcFGRmGG2iwsOfbzFsDooNn0eX_JU6w6P4vYQ/exec",
+  ADMIN_REG_URL: "https://script.google.com/macros/s/AKfycbzyaJ59p3ftHgGh9IWj625cJ5t6AamOGuSJG_Lf0VfHiYeDeIlpCiPz5DWnCbOR2bLuYw/exec"
 };
 
-let currentUser = { empId: "", name: "กำลังโหลด...", position: "-", dept: "-", lineUserId: "", pictureUrl: "" };
-let isLiffReady = false;
+const SESSION_KEY = 'portal-session';
+let pendingLineUserId = '';
+let MOCK_USER = { empId: "-", name: "พนักงาน", position: "-", dept: "-", role: "user" };
 
+// ===== Helper พื้นฐาน =====
 const $ = id => document.getElementById(id);
 const val = id => $(id).value;
 const thaiDate = (d=new Date(), o={day:'numeric',month:'short',year:'numeric'}) => new Intl.DateTimeFormat('th-TH',o).format(d);
@@ -33,14 +29,198 @@ function formatMinutes(m){
   return [d?`${d} วัน`:'', h?`${h} ชม.`:'', mm?`${mm} นาที`:''].filter(Boolean).join(' ') || '0 นาที';
 }
 
-function showLoading(text = "กำลังดำเนินการ...") {
-  $('loadingText').textContent = text;
-  $('loading-screen').classList.remove('hidden');
-}
-function hideLoading() {
-  $('loading-screen').classList.add('hidden');
+// ===== ระบบ Auth (Login / Register / Logout) =====
+function switchAuthView(viewId){
+  ['authLoginView','authRegUserView','authRegAdminView'].forEach(id => {
+    const el = $(id);
+    if (el) el.hidden = (id !== viewId);
+  });
 }
 
+function showAuthTab(id){
+  document.querySelectorAll('[data-atab]').forEach(b=>{
+    const on = b.dataset.atab === id;
+    b.setAttribute('aria-pressed', on);
+    $(b.dataset.atab).hidden = !on;
+  });
+}
+
+function showLoading(show, text='กำลังดำเนินการ...'){
+  if ($('loadingText')) $('loadingText').textContent = text;
+  if ($('loading-screen')) $('loading-screen').classList.toggle('hidden', !show);
+}
+
+function enterApp(user){
+  MOCK_USER = { ...user };
+  $('employeeName').textContent = user.name || user.empId || 'พนักงาน';
+  $('employeeMeta').textContent = `${user.role === 'admin' ? 'Admin' : 'Employee'} · ${user.empId || ''}`;
+  $('authScreen').classList.add('hidden');
+  $('mainApp').classList.remove('hidden');
+  openPage('homePage');
+}
+
+// 1. ล็อคอินด้วย LINE LIFF (ใช้ร่วมกันทั้ง User และ Admin)
+async function loginWithLine(role){
+  showLoading(true, role === 'admin' ? 'กำลังตรวจสอบสิทธิ์ Admin...' : 'กำลังเชื่อมต่อ LINE...');
+  try {
+    await liff.init({ liffId: AUTH_CONFIG.LIFF_ID });
+    if (!liff.isLoggedIn()) {
+      liff.login();
+      return;
+    }
+
+    const profile = await liff.getProfile();
+    const lineUserId = profile.userId;
+    pendingLineUserId = lineUserId;
+    sessionStorage.setItem('lineUserId', lineUserId);
+
+    if (role === 'user') {
+      const res = await fetch(AUTH_CONFIG.USER_CHECK_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: `lineUserId=${encodeURIComponent(lineUserId)}`
+      });
+      const result = await res.json();
+
+      if (result.result === "success") {
+        const user = {
+          empId: result.empId || result.employeeId || '',
+          name: result.name || profile.displayName || 'พนักงาน',
+          position: result.position || '-',
+          dept: result.dept || '-',
+          lineUserId,
+          role: 'user'
+        };
+        sessionStorage.setItem(SESSION_KEY, JSON.stringify(user));
+        enterApp(user);
+        showToast(`ยินดีต้อนรับ ${user.name}`);
+      } else {
+        switchAuthView('authRegUserView');
+        showToast('ไม่พบข้อมูล กรุณาลงทะเบียน');
+      }
+    } else {
+      const res = await fetch(`${AUTH_CONFIG.ADMIN_CHECK_URL}?lineUserId=${encodeURIComponent(lineUserId)}`);
+      const result = await res.json();
+
+      if (result.result === "success") {
+        const admin = {
+          empId: result.empId || 'ADMIN',
+          name: result.name || profile.displayName || 'Admin',
+          position: 'ผู้ดูแลระบบ',
+          dept: 'Admin',
+          lineUserId,
+          role: 'admin'
+        };
+        sessionStorage.setItem("adminName", admin.name);
+        sessionStorage.setItem(SESSION_KEY, JSON.stringify(admin));
+        enterApp(admin);
+        // หากต้องการให้เด้งไปไฟล์ Admin.html เดิม ให้เอาคอมเมนต์บรรทัดล่างออก:
+        // window.location.href = "Admin.html";
+      } else {
+        switchAuthView('authRegAdminView');
+        showToast('ไม่พบสิทธิ์ Admin กรุณาลงทะเบียน');
+      }
+    }
+  } catch (e) {
+    console.error(e);
+    Swal.fire('เกิดข้อผิดพลาด', `ไม่สามารถเชื่อมต่อ LINE Login (${role}) ได้`, 'error');
+  } finally {
+    showLoading(false);
+  }
+}
+
+// 2. Admin ล็อคอินด้วย Username / Password
+function handleAdminPasswordLogin(e){
+  e.preventDefault();
+  const username = val('adminUsername').trim();
+  const password = val('adminPassword').trim();
+  showLoading(true, 'กำลังตรวจสอบรหัสผ่าน...');
+
+  setTimeout(() => {
+    showLoading(false);
+    if (username === "adminbus" && password === "abc@12345") {
+      const admin = { empId: 'ADMIN', name: 'Admin BUS', position: 'ผู้ดูแลระบบ', dept: 'Admin', role: 'admin' };
+      sessionStorage.setItem(SESSION_KEY, JSON.stringify(admin));
+      enterApp(admin);
+      // หรือเปิดหน้าเดิม: window.location.href = "Addmin.html";
+    } else {
+      showToast('รหัสผ่านหรือชื่อผู้ใช้ไม่ถูกต้อง');
+    }
+  }, 400);
+}
+
+// 3. ลงทะเบียน User / Admin
+async function submitRegister(e, role){
+  e.preventDefault();
+  const empId = val(role === 'admin' ? 'regAdminEmpId' : 'regUserEmpId').trim();
+  const lineUserId = pendingLineUserId || sessionStorage.getItem('lineUserId') || '';
+
+  if (!empId || !lineUserId) {
+    return showToast('ไม่พบ Employee ID หรือ LineUserID');
+  }
+
+  const url = role === 'admin' ? AUTH_CONFIG.ADMIN_REG_URL : AUTH_CONFIG.USER_REG_URL;
+  showLoading(true, 'กำลังส่งข้อมูลลงทะเบียน...');
+
+  try {
+    const formData = new URLSearchParams();
+    formData.append("employeeId", empId);
+    formData.append("lineUserId", lineUserId);
+
+    const res = await fetch(url, { method: "POST", body: formData });
+    const result = await res.json();
+
+    if (result.result === "success") {
+      Swal.fire('สำเร็จ', role === 'admin' ? 'ลงทะเบียน Admin สำเร็จ!' : 'ลงทะเบียนพนักงานสำเร็จ!', 'success');
+      e.target.reset();
+      switchAuthView('authLoginView');
+    } else {
+      Swal.fire('ลงทะเบียนไม่สำเร็จ', result.message || 'กรุณาตรวจสอบรหัสพนักงานอีกครั้ง', 'error');
+    }
+  } catch (err) {
+    console.error(err);
+    Swal.fire('เกิดข้อผิดพลาด', 'ไม่สามารถส่งข้อมูลลงทะเบียนได้', 'error');
+  } finally {
+    showLoading(false);
+  }
+}
+
+// 4. ออกจากระบบ
+function handleLogout(){
+  Swal.fire({
+    title: 'ออกจากระบบ?',
+    showCancelButton: true,
+    confirmButtonText: 'ออกจากระบบ',
+    cancelButtonText: 'ยกเลิก',
+    confirmButtonColor: '#ef4444'
+  }).then(res => {
+    if (!res.isConfirmed) return;
+    sessionStorage.removeItem(SESSION_KEY);
+    if (typeof liff !== 'undefined' && liff.isLoggedIn && liff.isLoggedIn()) {
+      liff.logout();
+    }
+    $('mainApp').classList.add('hidden');
+    $('authScreen').classList.remove('hidden');
+    switchAuthView('authLoginView');
+    showToast('ออกจากระบบเรียบร้อย');
+  });
+}
+
+// ตรวจสอบ Session ตอนเปิดเว็บ
+function checkAuthSession(){
+  try {
+    const saved = sessionStorage.getItem(SESSION_KEY);
+    if (saved) {
+      enterApp(JSON.parse(saved));
+      return;
+    }
+  } catch(e){}
+  $('mainApp').classList.add('hidden');
+  $('authScreen').classList.remove('hidden');
+  switchAuthView('authLoginView');
+}
+
+// ===== ระบบเวลา, Toast และการสลับหน้า =====
 function tick(){
   const now = new Date();
   $('clock').textContent = now.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
@@ -67,137 +247,6 @@ function showTab(id){
   document.querySelectorAll('[data-tab]').forEach(b=>{
     const on=b.dataset.tab===id; b.setAttribute('aria-pressed',on); $(b.dataset.tab).hidden=!on;
   });
-}
-
-function applyUserUI() {
-  $('employeeName').textContent = currentUser.name || 'พนักงาน';
-  const metaParts = [currentUser.empId, currentUser.position, currentUser.dept].filter(v => v && v !== '-');
-  $('employeeMeta').textContent = metaParts.length ? metaParts.join(' · ') : 'Employee Portal · LINE LIFF';
-  if (currentUser.pictureUrl) {
-    $('userAvatar').innerHTML = `<img src="${currentUser.pictureUrl}" alt="avatar">`;
-  }
-}
-
-// ===== เชื่อมต่อ LINE LIFF และตรวจสอบสิทธิ์ =====
-async function initLiffAndAuth() {
-  try {
-    showLoading("กำลังเชื่อมต่อ LINE...");
-    await liff.init({ liffId: APP_CONFIG.LIFF_ID });
-    isLiffReady = true;
-
-    if (!liff.isLoggedIn()) {
-      liff.login();
-      return;
-    }
-
-    const profile = await liff.getProfile();
-    currentUser.lineUserId = profile.userId;
-    currentUser.pictureUrl = profile.pictureUrl || "";
-    currentUser.name = profile.displayName || "พนักงาน";
-    applyUserUI();
-
-    showLoading("กำลังตรวจสอบสิทธิ์ผู้ใช้งาน...");
-    const resp = await fetch(APP_CONFIG.API.USER_LOGIN, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ userId: profile.userId, displayName: profile.displayName })
-    });
-    const res = await resp.json();
-
-    if (res && (res.status === 'success' || res.empId || (res.data && res.data.empId))) {
-      const u = res.data || res.user || res;
-      currentUser.empId = u.empId || u.employeeId || u.id || "";
-      currentUser.name = u.name || u.fullName || profile.displayName;
-      currentUser.position = u.position || "-";
-      currentUser.dept = u.department || u.dept || "-";
-      try { localStorage.setItem('bus_user', JSON.stringify(currentUser)); } catch (e) {}
-      applyUserUI();
-      await refreshPortalData();
-    } else {
-      hideLoading();
-      showRegisterModal(profile);
-    }
-  } catch (err) {
-    console.error("LIFF / Auth error:", err);
-    hideLoading();
-    // กรณีเปิดทดสอบนอก LINE หรือ API ยังไม่ตอบกลับ ให้ลองโหลด cache
-    try {
-      const cached = JSON.parse(localStorage.getItem('bus_user') || 'null');
-      if (cached && cached.empId) {
-        currentUser = cached;
-        applyUserUI();
-      }
-    } catch (e) {}
-    showToast("ไม่สามารถเชื่อมต่อ LIFF ได้ กรุณาเปิดผ่าน LINE");
-  }
-}
-
-function showRegisterModal(profile) {
-  Swal.fire({
-    title: 'ลงทะเบียนพนักงาน',
-    html: `
-      <div style="text-align:left;font-size:13px">
-        <p style="margin-top:0;color:#94a3b8">ไม่พบข้อมูลพนักงานสำหรับบัญชี LINE นี้ กรุณากรอกข้อมูลเพื่อลงทะเบียน</p>
-        <label style="margin-bottom:8px">รหัสพนักงาน<input id="regEmpId" placeholder="เช่น P1024"></label>
-        <label style="margin-bottom:8px">ชื่อ-นามสกุล<input id="regName" value="${escapeHtml(profile.displayName || '')}"></label>
-        <label style="margin-bottom:8px">ตำแหน่ง<input id="regPosition" placeholder="เช่น วิศวกรโยธา"></label>
-        <label style="margin-bottom:0">แผนก<input id="regDept" placeholder="เช่น ซ่อมบำรุง"></label>
-      </div>
-    `,
-    allowOutsideClick: false,
-    confirmButtonText: 'ลงทะเบียน',
-    confirmButtonColor: '#3ddc97',
-    preConfirm: () => {
-      const empId = $('regEmpId').value.trim();
-      const name = $('regName').value.trim();
-      const position = $('regPosition').value.trim();
-      const dept = $('regDept').value.trim();
-      if (!empId || !name) {
-        Swal.showValidationMessage('กรุณากรอกรหัสพนักงานและชื่อ-นามสกุล');
-        return false;
-      }
-      return { empId, name, position, dept };
-    }
-  }).then(async result => {
-    if (!result.isConfirmed) return;
-    try {
-      showLoading("กำลังบันทึกการลงทะเบียน...");
-      const payload = {
-        userId: profile.userId,
-        displayName: profile.displayName,
-        ...result.value
-      };
-      const resp = await fetch(APP_CONFIG.API.REGISTER_USER, {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify(payload)
-      });
-      await resp.json().catch(() => ({}));
-      currentUser = { ...currentUser, ...result.value };
-      try { localStorage.setItem('bus_user', JSON.stringify(currentUser)); } catch (e) {}
-      applyUserUI();
-      showToast("ลงทะเบียนสำเร็จ");
-      await refreshPortalData();
-    } catch (e) {
-      hideLoading();
-      Swal.fire('เกิดข้อผิดพลาด', 'ไม่สามารถลงทะเบียนได้ในขณะนี้', 'error');
-    }
-  });
-}
-
-async function refreshPortalData() {
-  if (!currentUser.empId) return;
-  showLoading("กำลังโหลดข้อมูล...");
-  try {
-    await Promise.allSettled([
-      fetchLeaveBalance(),
-      fetchLeaveHistory()
-    ]);
-    renderRecentAll();
-    showToast("อัปเดตข้อมูลล่าสุดแล้ว");
-  } finally {
-    hideLoading();
-  }
 }
 
 // หน้าหลัก: รวมทุกคำขอแบบย่อ แตะแล้วเด้งไปที่ประวัติของระบบนั้นๆ
@@ -466,4 +515,4 @@ renderLeave();
 renderOt();
 renderTime();
 renderRecentAll();
-initLiffAndAuth();
+checkAuthSession();
