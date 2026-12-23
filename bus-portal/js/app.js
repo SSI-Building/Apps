@@ -53,7 +53,21 @@ function showLoading(show, text='กำลังดำเนินการ...')
 function enterApp(user){
   MOCK_USER = { ...user };
   $('employeeName').textContent = user.name || user.empId || 'พนักงาน';
-  $('employeeMeta').textContent = `${user.role === 'admin' ? 'Admin' : 'Employee'} · ${user.empId || ''}`;
+  
+  // จัดการข้อความใต้ชื่อ ไม่ให้มีจุดห้อยท้ายถ้าไม่มี empId
+  const roleLabel = user.role === 'admin' ? 'Admin' : 'Employee';
+  $('employeeMeta').textContent = user.empId ? `${roleLabel} · ${user.empId}` : roleLabel;
+
+  // แสดงรูปโปรไฟล์ LINE ถ้ามี (ถ้าไม่มีจะแสดงไอคอนเดิม)
+  const avatarEl = $('userAvatar');
+  if (avatarEl) {
+    if (user.pictureUrl) {
+      avatarEl.innerHTML = `<img src="${user.pictureUrl}" alt="Profile" style="width:100%;height:100%;object-fit:cover;display:block">`;
+    } else {
+      avatarEl.innerHTML = `<span aria-hidden="true"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span>`;
+    }
+  }
+
   $('authScreen').classList.add('hidden');
   $('mainApp').classList.remove('hidden');
   openPage('homePage');
@@ -88,6 +102,7 @@ async function loginWithLine(role){
           name: result.name || profile.displayName || 'พนักงาน',
           position: result.position || '-',
           dept: result.dept || '-',
+          pictureUrl: profile.pictureUrl || '',
           lineUserId,
           role: 'user'
         };
@@ -108,6 +123,7 @@ async function loginWithLine(role){
           name: result.name || profile.displayName || 'Admin',
           position: 'ผู้ดูแลระบบ',
           dept: 'Admin',
+          pictureUrl: profile.pictureUrl || '',
           lineUserId,
           role: 'admin'
         };
