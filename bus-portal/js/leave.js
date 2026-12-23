@@ -49,6 +49,7 @@ let currentReuploadRow = null;
 let sigDirty = false;
 let drawing = false;
 let isHistoryLoaded = false;
+let isFetchingLeaveHistory = false;
 
 function showLeaveTab(id){
   document.querySelectorAll('[data-ltab]').forEach(b=>{
@@ -311,32 +312,59 @@ async function submitLeaveForm(e){
   showLeaveTab('leaveTabHistory');
 }
 
-// ===== ดึงประวัติการลาจริงจาก Google Sheets =====
+// ===== ดึงประวัติการลาจริงจาก Google Sheets (ใช้ empId/lineUserId จาก session ก่อน + กันยิงซ้อน) =====
 async function fetchLeaveHistory() {
   const listEl = $('leaveHistoryList');
-  if (listEl) listEl.innerHTML = `<div class="card empty">กำลังโหลดประวัติการลา...</div>`;
+  if (isFetchingLeaveHistory) return;
+  isFetchingLeaveHistory = true;
+
+  if (listEl && !leaveHistoryRows.length) {
+    listEl.innerHTML = `<div class="card empty">กำลังโหลดประวัติการลา...</div>`;
+  }
 
   try {
+    let empId = (typeof MOCK_USER !== 'undefined' && MOCK_USER.empId && MOCK_USER.empId !== '-')
+      ? MOCK_USER.empId
+      : '';
+    let lineUserId = (typeof MOCK_USER !== 'undefined' && MOCK_USER.lineUserId)
+      ? MOCK_USER.lineUserId
+      : '';
+
+    if (!empId) {
+      try { empId = localStorage.getItem('empId') || ''; } catch (e) {}
+    }
+    if (!lineUserId) {
+      try {
+        const saved = JSON.parse(sessionStorage.getItem('portal-session') || localStorage.getItem('portal-session') || 'null');
+        if (saved) {
+          lineUserId = saved.lineUserId || '';
+          if (!empId) empId = saved.empId || '';
+        }
+      } catch (e) {}
+    }
+
     let url = HISTORY_WEB_APP_URL;
-    if (typeof liff !== 'undefined' && liff.isLoggedIn && liff.isLoggedIn()) {
+    if (empId && empId !== '-') {
+      url += `?empId=${encodeURIComponent(empId)}`;
+    } else if (lineUserId) {
+      url += `?lineUserId=${encodeURIComponent(lineUserId)}`;
+    } else if (typeof liff !== 'undefined' && liff.isLoggedIn && liff.isLoggedIn()) {
       const profile = await liff.getProfile();
       url += `?lineUserId=${encodeURIComponent(profile.userId)}`;
     } else {
-      const empId = (typeof MOCK_USER !== 'undefined' && MOCK_USER.empId) || localStorage.getItem('empId') || '';
-      if (!empId) {
-        if (listEl) listEl.innerHTML = `<div class="card empty">ไม่พบรหัสพนักงาน กรุณาเข้าสู่ระบบ</div>`;
-        return;
-      }
-      url += `?empId=${encodeURIComponent(empId)}`;
+      if (listEl) listEl.innerHTML = `<div class="card empty">ไม่พบรหัสพนักงาน กรุณาเข้าสู่ระบบ</div>`;
+      return;
     }
 
-    const resp = await fetch(url);
+    const resp = await fetch(url, { cache: 'no-store' });
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
     const data = await resp.json();
 
     if (!Array.isArray(data) || data.error || data.length === 0) {
       leaveHistoryRows = [];
       isHistoryLoaded = true;
       renderLeave();
+      if (typeof renderRecentAll === 'function') renderRecentAll();
       if (typeof updateBellBadge === 'function') updateBellBadge();
       return;
     }
@@ -349,7 +377,15 @@ async function fetchLeaveHistory() {
     if (typeof updateBellBadge === 'function') updateBellBadge();
   } catch (err) {
     console.error("fetchLeaveHistory error:", err);
-    if (listEl) listEl.innerHTML = `<div class="card empty" style="color:#e74c3c;">❌ เกิดข้อผิดพลาดในการโหลดข้อมูล</div>`;
+    if (listEl) {
+      listEl.innerHTML = `
+        <div class="card empty" style="color:#e74c3c;">
+          ❌ เกิดข้อผิดพลาดในการโหลดข้อมูล<br>
+          <button type="button" class="btn-card-action" style="margin-top:8px" onclick="isHistoryLoaded=false;fetchLeaveHistory()">ลองใหม่อีกครั้ง</button>
+        </div>`;
+    }
+  } finally {
+    isFetchingLeaveHistory = false;
   }
 }
 
@@ -1035,7 +1071,7 @@ function autoFetchHistoryWhenReady(retry = 0) {
   if (isHistoryLoaded) return;
 
   const hasLiff = typeof liff !== "undefined" && liff.isLoggedIn && liff.isLoggedIn();
-  const hasEmpId = (typeof MOCK_USER !== "undefined" && MOCK_USER.empId) || localStorage.getItem("empId");
+  const hasEmpId = (typeof MOCK_USER !== "undefined" && MOCK_USER.empId && MOCK_USER.empId !== "-") || localStorage.getItem("empId");
 
   if (hasLiff || hasEmpId) {
     fetchLeaveHistory();
