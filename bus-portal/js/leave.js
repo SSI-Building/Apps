@@ -233,8 +233,8 @@ async function submitLeaveForm(e){
       finalLeaveType = 'SL2';
       slNoticeHtml = `
         <div style="margin-top:8px;padding:8px 10px;border-radius:8px;background:#fff3cd;color:#856404;font-size:13px;">
-          <i class="fas fa-exclamation-triangle"></i> <b>แจ้งเตือน:</b> คุณใช้สิทธิ์ลาป่วยได้เงิน (SL1) อนุมัติครบ N3 แล้ว 10 วัน<br>
-          ใบลานี้จะถูกบันทึกเป็น <b>ลาป่วยไม่ได้เงิน (SL2)</b> (ไม่ต้องแนบเอกสาร)
+          <i class="fas fa-exclamation-triangle"></i> <b>แจ้งเตือน:</b> คุณใช้สิทธิ์ลาป่วยได้เงิน (SL1) ครบ 10 วันแล้ว<br>
+          ${hasDoc === 'มี' ? 'แม้จะแนบเอกสารประกอบมาแล้ว ' : ''}ระบบจะปรับใบลานี้เป็น <b>ลาป่วยไม่ได้เงิน (SL2)</b> ให้อัตโนมัติครับ
         </div>`;
     } else if (hasDoc === 'มี') {
       finalLeaveType = 'SL1';
@@ -386,18 +386,15 @@ function leaveStatusInfo(s){
     : ['รออนุมัติ','pending'];
 }
 
-// รวมนาที SL1 ที่ "อนุมัติครบ N3 แล้วเท่านั้น"
+// รวมนาที SL1 ที่ "อนุมัติแล้ว (approved)" โดยไม่ต้องเช็ก N1, N2, N3
 function getUsedSL1Minutes() {
   if (!Array.isArray(leaveHistoryRows)) return 0;
   return leaveHistoryRows.reduce((sum, row) => {
     const type = String(row[4] || '').trim().toUpperCase();
     const mainStatus = String(row[10] || '').trim().toLowerCase();
-    const n3 = String(row[27] || '').trim().toLowerCase();
     const mins = Number(row[9]) || 0;
 
-    const isN3Approved = mainStatus === 'approved' && n3 !== '' && !n3.includes('rejected') && !n3.includes('reject');
-
-    if (type === 'SL1' && isN3Approved) {
+    if (type === 'SL1' && mainStatus === 'approved') {
       return sum + mins;
     }
     return sum;
