@@ -967,6 +967,10 @@ document.addEventListener("DOMContentLoaded", () => {
   checkAutoDownloadMode().then((handled) => {
     if (!handled) {
       checkReturnFromPdf();
+      // ดึงข้อมูลประวัติการลามารอไว้ทันที เพื่อให้หน้าแรกแสดงผลได้เลยโดยไม่ต้องกดแท็บอื่นก่อน
+      if (!isHistoryLoaded && typeof fetchLeaveHistory === "function") {
+        fetchLeaveHistory();
+      }
     }
   });
 });
