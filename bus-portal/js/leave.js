@@ -962,15 +962,30 @@ function checkReturnFromPdf() {
   }
 }
 
+// ฟังก์ชันรอให้ระบบล็อกอินเสร็จ แล้วค่อยดึงประวัติการลามาแสดงในหน้าแรกทันที
+function autoFetchHistoryWhenReady(retry = 0) {
+  if (isHistoryLoaded) return;
+
+  const hasLiff = typeof liff !== "undefined" && liff.isLoggedIn && liff.isLoggedIn();
+  const hasEmpId = (typeof MOCK_USER !== "undefined" && MOCK_USER.empId) || localStorage.getItem("empId");
+
+  if (hasLiff || hasEmpId) {
+    fetchLeaveHistory();
+    return;
+  }
+
+  // ถ้ายังไม่ล็อกอินเสร็จ ให้รอ 0.5 วินาทีแล้วเช็กใหม่ (สูงสุด 5 วินาที)
+  if (retry < 10) {
+    setTimeout(() => autoFetchHistoryWhenReady(retry + 1), 500);
+  }
+}
+
 // เรียกทำงานอัตโนมัติ
 document.addEventListener("DOMContentLoaded", () => {
   checkAutoDownloadMode().then((handled) => {
     if (!handled) {
       checkReturnFromPdf();
-      // ดึงข้อมูลประวัติการลามารอไว้ทันที เพื่อให้หน้าแรกแสดงผลได้เลยโดยไม่ต้องกดแท็บอื่นก่อน
-      if (!isHistoryLoaded && typeof fetchLeaveHistory === "function") {
-        fetchLeaveHistory();
-      }
+      autoFetchHistoryWhenReady();
     }
   });
 });
