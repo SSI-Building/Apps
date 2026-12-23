@@ -915,6 +915,24 @@ async function printRow(idx) {
   }
 }
 
+// ===== เช็กความพร้อมและ Session ของ LIFF ก่อนส่งการ์ด =====
+async function ensureLiffReadyForShare() {
+  if (typeof liff === "undefined") return false;
+  try {
+    if (liff.ready) await liff.ready;
+    if (typeof liff.isLoggedIn === "function" && !liff.isLoggedIn()) {
+      if (typeof liff.login === "function") {
+        liff.login({ redirectUri: BASE_RETURN_LIFF_URL });
+        return false;
+      }
+    }
+    return true;
+  } catch (e) {
+    console.warn("ensureLiffReadyForShare error:", e);
+    return false;
+  }
+}
+
 async function shareModal(idx) {
   const rowData = leaveHistoryRows[idx];
   if (!rowData) return;
@@ -958,6 +976,9 @@ async function shareModal(idx) {
   if (typeof liff === "undefined") {
     return Swal.fire({ icon: "warning", title: "ไม่พบ LIFF SDK", text: "ฟีเจอร์ส่งการ์ดใช้ได้เฉพาะใน LINE ครับ" });
   }
+
+  const liffReady = await ensureLiffReadyForShare();
+  if (!liffReady) return;
 
   // ลองส่งผ่าน Share Target Picker ก่อน (มี try/catch กันเงียบ)
   let pickerAvailable = false;
@@ -1009,6 +1030,24 @@ async function shareModal(idx) {
       return;
     } catch (err) {
       console.warn("shareTargetPicker failed:", err);
+      const errMsg = String((err && (err.message || err.code)) || err || "").toLowerCase();
+      const isAuthErr = errMsg.includes("401") || errMsg.includes("expired") || errMsg.includes("invalid access token") || errMsg.includes("unauthorized") || errMsg.includes("token");
+      if (isAuthErr) {
+        const reloginRes = await Swal.fire({
+          icon: "warning",
+          title: "เซสชัน LINE หมดอายุ",
+          text: "กรุณาล็อกอิน LINE ใหม่อีกครั้งเพื่อส่งการ์ดใบลา",
+          confirmButtonText: "ล็อกอิน LINE ใหม่",
+          cancelButtonText: "ยกเลิก",
+          showCancelButton: true,
+          confirmButtonColor: "#06C755"
+        });
+        if (reloginRes.isConfirmed && typeof liff.login === "function") {
+          try { if (liff.isLoggedIn && liff.isLoggedIn()) liff.logout(); } catch (e) {}
+          liff.login({ redirectUri: BASE_RETURN_LIFF_URL });
+        }
+        return;
+      }
     }
   }
 
