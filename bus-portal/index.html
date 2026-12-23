@@ -106,6 +106,11 @@
 </header>
 
 <main>
+<div class="tabs three hidden" id="historySwitch" role="group" aria-label="ประเภทประวัติ">
+  <button type="button" data-h="leave" onclick="openHistory('leave')">ลางาน</button>
+  <button type="button" data-h="ot" onclick="openHistory('ot')">โอที</button>
+  <button type="button" data-h="time" onclick="openHistory('time')">บันทึกเวลา</button>
+</div>
 <!-- ===== หน้าหลัก ===== -->
 <section id="homePage">
   <div class="card menu" id="menu"></div>
@@ -278,10 +283,21 @@
 </section>
 </main>
 
-<nav aria-label="เมนูหลัก">
-  <button type="button" class="active" data-nav="homePage" onclick="goHome()">หน้าหลัก</button>
-  <button type="button" data-nav="profilePage" onclick="openPage('profilePage')">โปรไฟล์</button>
+<nav class="tabbar" aria-label="เมนูหลัก">
+  <button type="button" class="active" data-nav="homePage" onclick="goHome()"><i class="fas fa-house" aria-hidden="true"></i><span>หน้าหลัก</span></button>
+  <button type="button" class="add-req" aria-haspopup="dialog" onclick="$q('newSheet').showModal()"><i class="fas fa-plus" aria-hidden="true"></i><span>ยื่นคำขอ</span></button>
+  <button type="button" data-nav="history" onclick="openHistory('leave')"><i class="fas fa-clock-rotate-left" aria-hidden="true"></i><span>ประวัติ</span></button>
+  <button type="button" data-nav="profilePage" onclick="openPage('profilePage')"><i class="fas fa-user" aria-hidden="true"></i><span>โปรไฟล์</span></button>
 </nav>
+<dialog class="sheet" id="newSheet" aria-label="เลือกประเภทคำขอ" onclick="if(event.target===this)this.close()">
+  <div>
+    <h2>ต้องการยื่นอะไร</h2>
+    <button type="button" onclick="newRequest('leave')"><i class="fas fa-calendar-day ico leave" aria-hidden="true"></i>ยื่นใบลา</button>
+    <button type="button" onclick="newRequest('ot')"><i class="fas fa-business-time ico ot" aria-hidden="true"></i>ขอทำโอที</button>
+    <button type="button" onclick="newRequest('time')"><i class="fas fa-user-clock ico time" aria-hidden="true"></i>แจ้งลืมบันทึกเวลา</button>
+    <button type="button" class="ghost" onclick="this.closest('dialog').close()">ปิด</button>
+  </div>
+</dialog>
 </div>
 
 <div class="crop" id="crop" role="dialog" aria-modal="true" hidden>
@@ -297,5 +313,49 @@
 <script src="js/ot.js"></script>
 <script src="js/time.js"></script>
 <script src="js/app.js"></script>
+<script>
+const $q = id => document.getElementById(id);
+const REQ = {
+  leave: ['leavePage', showLeaveTab, 'leaveTabForm', 'leaveTabHistory'],
+  ot:    ['otPage', showOtTab, 'otTabForm', 'otTabHistory'],
+  time:  ['timePage', showTimeTab, 'timeTabForm', 'timeTabHistory']
+};
+let historyType = null;
+
+function syncNav() {
+  const page = document.querySelector('main > section:not(.hidden)');
+  if (!page) return;
+  // ออกจากโหมดประวัติเมื่อเปลี่ยนหน้าหรือเปลี่ยนแท็บ
+  if (historyType && (page.id !== REQ[historyType][0] || $q(REQ[historyType][3]).hidden)) historyType = null;
+  $q('historySwitch').classList.toggle('hidden', !historyType);
+  $q('mainApp').classList.toggle('in-history', !!historyType);
+  document.querySelectorAll('#historySwitch button').forEach(b => b.setAttribute('aria-pressed', b.dataset.h === historyType));
+  const current = historyType ? 'history' : page.id;
+  document.querySelectorAll('.tabbar [data-nav]').forEach(b => {
+    const on = b.dataset.nav === current;
+    b.classList.toggle('active', on);
+    on ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current');
+  });
+}
+
+function openHistory(type) {
+  const [page, showTab, , history] = REQ[type];
+  historyType = type;
+  openPage(page);
+  showTab(history);
+  syncNav();
+}
+
+function newRequest(type) {
+  const [page, showTab, form] = REQ[type];
+  $q('newSheet').close();
+  historyType = null;
+  openPage(page);
+  showTab(form);
+  syncNav();
+}
+
+new MutationObserver(syncNav).observe(document.querySelector('main'), {subtree: true, attributes: true, attributeFilter: ['class', 'hidden']});
+</script>
 </body>
 </html>

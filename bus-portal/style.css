@@ -315,3 +315,22 @@ main {
   margin-bottom: 8px !important;
   border-radius: 16px !important;
 }
+
+/* ===== เมนูด้านล่างแบบใหม่ ===== */
+nav.tabbar{left:50%;bottom:0;width:min(480px,100%);gap:0;padding:6px 8px calc(6px + env(safe-area-inset-bottom));border-radius:22px 22px 0 0;background:var(--card)!important;border-width:1px 0 0!important}
+nav.tabbar button{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:3px;min-height:52px;border-radius:14px;font-size:12px;line-height:1.3;color:var(--muted)}
+nav.tabbar i{font-size:19px;height:28px;width:52px;display:grid;place-items:center;border-radius:99px}
+nav.tabbar button.active{background:none;color:var(--ink)}
+nav.tabbar .add-req{color:var(--ink)}
+nav.tabbar .add-req i{font-size:18px;background:linear-gradient(135deg,var(--brand),var(--brand2));color:var(--brand-ink)}
+nav.tabbar .active i{background:color-mix(in srgb,var(--brand) 22%,transparent);color:var(--brand-text,var(--brand))}
+.app{padding-bottom:calc(68px + env(safe-area-inset-bottom))}
+.in-history .page-head,.in-history #leavePage>.tabs,.in-history #otPage>.tabs,.in-history #timePage>.tabs{display:none}
+#historySwitch{flex:none}
+
+.sheet{width:min(480px,100%);max-width:100%;margin:auto auto 0;padding:0;border:0;border-radius:24px 24px 0 0;background:var(--card);color:var(--ink)}
+.sheet::backdrop{background:#000a}
+.sheet>div{display:grid;gap:8px;padding:18px 16px calc(16px + env(safe-area-inset-bottom))}
+.sheet h2{margin:0 0 4px;font-size:17px}
+.sheet button:not(.ghost){display:flex;align-items:center;gap:14px;min-height:62px;padding:10px 12px;border-radius:18px;border:1px solid var(--line);text-align:left;font-weight:600}
+.sheet .ico{font-size:18px}
