@@ -267,3 +267,52 @@ main {
   padding-bottom: 16px;
   -webkit-overflow-scrolling: touch;
 }
+/* ===== บีบระยะห่างด้านบน เพื่อให้ #recentList โชว์ได้ 3-4 รายการ ===== */
+.hero {
+  padding: calc(10px + env(safe-area-inset-top)) 16px 10px !important;
+}
+.badge {
+  margin-top: 10px !important;
+  grid-template-columns: 52px minmax(0, 1fr) !important;
+}
+.avatar {
+  width: 52px !important;
+  height: 52px !important;
+  border-radius: 16px !important;
+}
+.badge h1 { font-size: 18px !important; }
+.badge p { font-size: 12.5px !important; }
+
+.when {
+  margin-top: 10px !important;
+  padding: 10px 16px !important;
+  border-radius: 18px !important;
+}
+.clock { font-size: 32px !important; }
+
+/* ลดความสูงการ์ดเมนู Bento (ลางาน / โอที / ลืมบันทึกเวลา) */
+.menu { gap: 8px !important; }
+.menu .row {
+  min-height: 76px !important;
+  padding: 12px !important;
+  border-radius: 18px !important;
+}
+.menu .row:first-child .ico {
+  width: 48px !important;
+  height: 48px !important;
+}
+.ico {
+  width: 38px !important;
+  height: 38px !important;
+  border-radius: 12px !important;
+}
+
+/* ลดระยะห่างหัวข้อ "รายการล่าสุด" และทำให้การ์ดรายการกะทัดรัดขึ้น */
+.head {
+  margin: 12px 6px 8px !important;
+}
+.item {
+  padding: 10px 12px !important;
+  margin-bottom: 8px !important;
+  border-radius: 16px !important;
+}
