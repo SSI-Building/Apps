@@ -1002,7 +1002,6 @@ async function checkAutoDownloadMode() {
   return true;
 }
 
-// ตรวจสอบว่ากลับมาจากหน้าดาวน์โหลด PDF หรือไม่
 function checkReturnFromPdf() {
   const params = new URLSearchParams(window.location.search);
   const isAutoLogin = params.get("autoLogin") === "1";
@@ -1012,14 +1011,29 @@ function checkReturnFromPdf() {
   if (!isAutoLogin && !targetTab) return;
 
   if (empIdFromUrl) {
-    localStorage.setItem("empId", empIdFromUrl);
+    try { localStorage.setItem("empId", empIdFromUrl); } catch (e) {}
   }
 
-  if ($("authScreen")) $("authScreen").classList.add("hidden");
-  if ($("mainApp")) $("mainApp").classList.remove("hidden");
+  // ล้าง query param เพื่อไม่ให้ติดลูปตอนกดรีเฟรช/ย้อนกลับซ้ำ
+  try {
+    const cleanUrl = window.location.href.split("?")[0] + window.location.hash;
+    window.history.replaceState({}, document.title, cleanUrl);
+  } catch (e) {}
 
-  if (targetTab === "leaveTabHistory") {
-    showLeaveTab("leaveTabHistory");
+  let savedUser = null;
+  try {
+    const raw = sessionStorage.getItem("portal-session") || localStorage.getItem("portal-session");
+    if (raw) savedUser = JSON.parse(raw);
+  } catch (e) {}
+
+  if (savedUser && (savedUser.lineUserId || savedUser.empId)) {
+    if (typeof enterApp === "function") enterApp(savedUser);
+    if (targetTab === "leaveTabHistory") showLeaveTab("leaveTabHistory");
+    return;
+  }
+
+  if (typeof loginWithLine === "function") {
+    loginWithLine("user");
   }
 }
 
