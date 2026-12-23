@@ -8,6 +8,9 @@ const leaveQuota = {
   BL: { label: "ลากิจ (BL)", total: 6, used: 1 }
 };
 
+// โควตาลาป่วยได้เงิน (SL1): 10 วัน = 4,800 นาที
+const SL1_MAX_MINUTES = 10 * 480;
+
 // บังคับเปิด-ปิดหน้าโหลดโดยตรง ไม่ต้องรอพึ่ง js/app.js
 function forceShowLoading(msg = "กำลังดำเนินการ...") {
   const el = document.getElementById('loading-screen');
@@ -137,12 +140,52 @@ async function submitLeaveForm(e){
   const sigData = $('sigCanvas').toDataURL('image/png');
   const hasDoc = currentFormDocBase64 ? 'มี' : 'ไม่มี';
 
+  let finalLeaveType = type;
+  let slNoticeHtml = '';
+
+  // เช็กสิทธิ์ SL1 (ลาป่วยได้เงิน) ถ้าเลือกประเภท SL หรือ SL1
+  if (type === 'SL' || type === 'SL1') {
+    if (!isHistoryLoaded) {
+      forceShowLoading("กำลังตรวจสอบสิทธิ์ลาป่วย SL1...");
+      await fetchLeaveHistory();
+      forceHideLoading();
+    }
+
+    const usedSL1 = getUsedSL1Minutes();
+    if (usedSL1 >= SL1_MAX_MINUTES) {
+      finalLeaveType = 'SL2';
+      slNoticeHtml = `
+        <div style="margin-top:8px;padding:8px 10px;border-radius:8px;background:#fff3cd;color:#856404;font-size:13px;">
+          <i class="fas fa-exclamation-triangle"></i> <b>แจ้งเตือน:</b> คุณใช้สิทธิ์ลาป่วยได้เงิน (SL1) อนุมัติครบ N3 แล้ว 10 วัน<br>
+          ใบลานี้จะถูกบันทึกเป็น <b>ลาป่วยไม่ได้เงิน (SL2)</b>
+        </div>`;
+    } else if (hasDoc === 'มี') {
+      finalLeaveType = 'SL1';
+    } else {
+      finalLeaveType = 'SL2';
+      slNoticeHtml = `
+        <div style="margin-top:8px;padding:8px 10px;border-radius:8px;background:#f8d7da;color:#721c24;font-size:13px;">
+          <i class="fas fa-info-circle"></i> ไม่มีใบรับรองแพทย์ ระบบจะบันทึกเป็น <b>ลาป่วยไม่ได้เงิน (SL2)</b>
+        </div>`;
+    }
+  }
+
+  // บังคับแนบเอกสารเมื่อประเภทการลาสุดท้ายเป็น SL2
+  if (finalLeaveType === 'SL2' && hasDoc !== 'มี') {
+    return Swal.fire({
+      icon: 'warning',
+      title: 'จำเป็นต้องแนบเอกสาร',
+      text: 'การลาป่วยไม่ได้เงิน (SL2) จำเป็นต้องแนบเอกสารประกอบการลา (เช่น ใบรับรองแพทย์) ก่อนกดส่งครับ',
+      confirmButtonColor: '#1994b6'
+    });
+  }
+
   const leaveData = {
     empId: (typeof MOCK_USER !== 'undefined' && MOCK_USER.empId) || localStorage.getItem('empId') || '',
     empName: (typeof MOCK_USER !== 'undefined' && MOCK_USER.name) || localStorage.getItem('empName') || '',
     position: (typeof MOCK_USER !== 'undefined' && MOCK_USER.position) || '-',
     department: (typeof MOCK_USER !== 'undefined' && MOCK_USER.dept) || 'BUS',
-    leaveType: type,
+    leaveType: finalLeaveType,
     reason,
     hasDocument: hasDoc,
     documentData: currentFormDocBase64 || '',
@@ -163,10 +206,11 @@ async function submitLeaveForm(e){
     html: `
       <div style="text-align:left;font-size:14px;line-height:1.6">
         <b>ชื่อ-สกุล:</b> ${escapeHtml(leaveData.empName)}<br>
-        <b>ประเภท:</b> ${leaveTypeName(type)}<br>
+        <b>ประเภท:</b> ${leaveTypeName(finalLeaveType)}<br>
         <b>วันที่:</b> ${formatDate(sDate)} (${sTime}) - ${formatDate(eDate)} (${eTime})<br>
         <b>รวมเวลา:</b> ${formatMinutes(mins)}<br>
         <b>เหตุผล:</b> ${escapeHtml(reason)}<br>
+        ${slNoticeHtml}
         <b>เอกสารประกอบ:</b> ${hasDoc}${docHtml}
         <div style="margin-top:10px;border:1px dashed #ccc;border-radius:8px;padding:6px;background:#fff;text-align:center">
           <img src="${sigData}" style="max-height:70px" alt="ลายเซ็น">
@@ -249,17 +293,38 @@ function getStepTrackerHtml(row){
 }
 
 function leaveTypeName(t){
-  const raw = String(t || '');
+  const raw = String(t || '').trim().toUpperCase();
+  if (raw === 'SL1') return 'ลาป่วยได้เงิน (SL1)';
+  if (raw === 'SL2') return 'ลาป่วยไม่ได้เงิน (SL2)';
   if (raw.startsWith('AL')) return 'ลาพักร้อน (AL)';
   if (raw.startsWith('SL')) return 'ลาป่วย (SL)';
   if (raw.startsWith('BL')) return 'ลากิจ (BL)';
   return raw;
 }
+
 function leaveStatusInfo(s){
   const st = String(s || '').trim().toLowerCase();
   return st === 'approved' ? ['อนุมัติแล้ว','approved']
     : (st === 'rejected' || st === 'reject') ? ['ไม่อนุมัติ','rejected']
     : ['รออนุมัติ','pending'];
+}
+
+// รวมนาที SL1 ที่ "อนุมัติครบ N3 แล้วเท่านั้น"
+function getUsedSL1Minutes() {
+  if (!Array.isArray(leaveHistoryRows)) return 0;
+  return leaveHistoryRows.reduce((sum, row) => {
+    const type = String(row[4] || '').trim().toUpperCase();
+    const mainStatus = String(row[10] || '').trim().toLowerCase();
+    const n3 = String(row[27] || '').trim().toLowerCase();
+    const mins = Number(row[9]) || 0;
+
+    const isN3Approved = mainStatus === 'approved' && n3 !== '' && !n3.includes('rejected') && !n3.includes('reject');
+
+    if (type === 'SL1' && isN3Approved) {
+      return sum + mins;
+    }
+    return sum;
+  }, 0);
 }
 
 function renderLeave(){
