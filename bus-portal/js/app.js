@@ -617,12 +617,20 @@ function renderRecentAll(){
     }));
   }
   if (typeof timeHistoryRows !== 'undefined') {
-    timeHistoryRows.forEach(r => combined.push({
-      kind: 'time', date: r.created||r.date, title: r.type,
-      sub: `${formatDate(r.date)} เวลา ${r.time} น.`, status: r.status,
-      go: "openTimeHub('timeTabHistory')"
-    }));
-  }
+      timeHistoryRows.forEach(r => {
+        const timeLabel = (r.type === 'ลืมบันทึกเวลาเข้า-ออก' && r.endTime)
+          ? `เข้า ${r.time || '-'} - ออก ${r.endTime} น.`
+          : `เวลา ${r.time || '-'} น.`;
+        combined.push({
+          kind: 'time',
+          date: r.created || r.date,
+          title: r.type || 'แจ้งลืมบันทึกเวลา',
+          sub: `${formatDate(r.date)} ${timeLabel}`,
+          status: String(r.status || 'pending').toLowerCase(),
+          go: "openTimeHub('timeTabHistory')"
+        });
+      });
+    }
 
   combined.sort((a,b) => String(b.date).localeCompare(String(a.date)));
 
