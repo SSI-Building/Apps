@@ -1,5 +1,5 @@
 // ===== โมดูลแจ้งลืมบันทึกเวลา (js/time.js) =====
-const TIME_WEB_APP_URL = ""; // วาง Web App URL ของ Sheet ลืมบันทึกเวลาตรงนี้
+const TIME_WEB_APP_URL = "https://script.google.com/macros/s/AKfycbz5izENQNDBPgjoljK2T8gbXXWcTbxaJEYO5CHJvG_Nj03vppZtXZZTyZUM7GKQM0zw/exec"; // วาง Web App URL ของ Sheet ลืมบันทึกเวลาตรงนี้
 
 let timeHistoryRows = [];
 let isTimeHistoryLoaded = false;
