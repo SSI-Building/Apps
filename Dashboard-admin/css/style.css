@@ -1,0 +1,2095 @@
+/* ==================== 1. Theme & Variables ==================== */
+        :root {
+            --primary-color: #2c3e50;
+            --primary-gradient: linear-gradient(45deg, #3498db, #2c3e50);
+            --secondary-color: #7f8c8d;
+            --background-color: #ecf0f1;
+            --card-background: #ffffff;
+            --surface-muted: #f8fafc;
+            --text-color: #34495e;
+            --text-light: #95a5a6;
+            --border-color: #bdc3c7;
+            --box-shadow: 0 6px 20px rgba(0, 0, 0, 0.08);
+            --approved-color: #27ae60;
+            --rejected-color: #c0392b;
+            --pending-color: #f39c12;
+
+            /* ตัวแปรสีปุ่มและองค์ประกอบเฉพาะจุด */
+            --sort-btn-bg: #3498db;
+            --reset-btn-bg: #7f8c8d;
+            --export-btn-bg: #1D6F42;
+            --approve-btn-bg: #2ecc71;
+            --reject-btn-bg: #e74c3c;
+            --pagination-active-bg: #0056b3;
+        }
+        
+        /* ==================== 2. Base & Full-Screen Fit Layout ==================== */
+        html, body {
+            height: 100dvh;
+            width: 100%;
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            overflow: hidden;
+            font-family: 'Kanit', sans-serif;
+            color: var(--text-color);
+            line-height: 1.5;
+            position: relative;
+            z-index: 1;
+        }
+        body {
+            padding: 14px 20px;
+            box-sizing: border-box;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        #particle-bg {
+            position: fixed;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            z-index: 0;
+            pointer-events: none;
+        }
+        .container {
+            width: 100%;
+            max-width: none;
+            min-width: 0;
+            height: calc(100dvh - 28px);
+            background-color: var(--card-background);
+            color: var(--text-color);
+            border-radius: 16px;
+            box-shadow: var(--box-shadow);
+            padding: 18px 28px 14px 28px;
+            box-sizing: border-box;
+            position: relative;
+            z-index: 1;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            overflow: hidden;
+            transition: background-color 0.25s ease, color 0.25s ease, border-color 0.25s ease;
+        }
+
+        /* ==================== 3. Unified Header + Compact LINE Auth Pill ==================== */
+        .header-auth-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            padding-bottom: 12px;
+            margin-bottom: 14px;
+            border-bottom: 2px solid #e2e8f0;
+            position: relative;
+            flex-shrink: 0;
+            flex-wrap: wrap;
+        }
+        .header-auth-row::after {
+            content: '';
+            position: absolute;
+            bottom: -2px;
+            left: 0;
+            width: 110px;
+            height: 4px;
+            background: var(--primary-gradient);
+            border-radius: 2px;
+        }
+        h1 {
+            margin: 0;
+            font-weight: 500;
+            font-size: 1.85em;
+            color: var(--primary-color);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 0;
+        }
+        h1::after {
+            display: none;
+        }
+        /* ==================== EasyLeave Logo Styling ==================== */
+        .easyleave-logo {
+            width: 38px;
+            height: 38px;
+            object-fit: contain;
+            border-radius: 8px;
+            flex-shrink: 0;
+            filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.1));
+        }
+        h1 span[onclick]:hover .easyleave-logo {
+            transform: scale(1.08);
+            transition: transform 0.2s ease;
+        }
+        h1 span[onclick]:hover .easyleave-brand {
+            opacity: 0.85;
+        }
+        .easyleave-brand {
+            font-weight: 700;
+            background: linear-gradient(45deg, #27ae60, #2c3e50);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        .header-divider {
+            color: #cbd5e1;
+            font-weight: 300;
+            margin: 0 2px;
+        }
+        @media (max-height: 820px) {
+            .easyleave-logo { width: 32px; height: 32px; }
+        }
+        
+        /* ==================== 4. Controls & Filters ==================== */
+        .controls, .filter-controls {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 15px;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+        }
+        
+        .controls label, .filter-controls label {
+            color: var(--text-color);
+            font-weight: 500;
+            white-space: nowrap;
+        }
+        
+        .controls input[type="date"],
+        .filter-controls input[type="text"],
+        .filter-controls select {
+            padding: 10px 14px;
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            font-size: 15px;
+            color: var(--text-color);
+            transition: all 0.3s ease;
+            appearance: none;
+        }
+        
+        .controls input:focus,
+        .filter-controls input:focus,
+        .filter-controls select:focus {
+            outline: none;
+            border-color: #3498db;
+            box-shadow: 0 0 0 4px rgba(52, 152, 219, 0.2);
+        }
+        
+        /* ==================== 5. Buttons ==================== */
+        .controls button, .filter-controls button, .action-button {
+            padding: 12px 15px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 15px;
+            font-weight: 500;
+            color: white;
+            transition: all 0.3s ease;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+        }
+
+        #loadDataButton, #summaryButton, #summaryButton2, #AddButton {
+            background: var(--primary-gradient);
+        }
+        #loadDataButton:hover, #summaryButton:hover, #summaryButton2:hover, #AddButton:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 8px 15px rgba(52, 152, 219, 0.2);
+        }
+
+        #resetButton { background-color: var(--secondary-color); }
+        #resetButton:hover { background-color: #6c757d; transform: translateY(-3px); }
+
+        /* ==================== Modern Professional Sort Button ==================== */
+        #sortButton {
+            background: var(--sort-btn-bg) !important;
+            color: #ffffff !important;
+            border: 1px solid color-mix(in srgb, var(--sort-btn-bg) 78%, #000000) !important;
+            border-radius: 10px;
+            padding: 9px 14px;
+            font-size: 0.9rem;
+            font-weight: 500;
+            letter-spacing: 0.01em;
+            box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
+            transition: transform 0.18s ease, box-shadow 0.18s ease, filter 0.18s ease;
+        }
+        #sortButton:hover {
+            filter: brightness(1.06);
+            transform: translateY(-2px);
+            box-shadow: 0 6px 14px rgba(15, 23, 42, 0.14);
+        }
+        #sortButton:active {
+            transform: translateY(0);
+        }
+        #sortButton .sort-dir-tag {
+            background: rgba(255, 255, 255, 0.2);
+            border: 1px solid rgba(255, 255, 255, 0.28);
+            border-radius: 6px;
+            padding: 1px 7px;
+            font-size: 0.78rem;
+            font-weight: 600;
+            line-height: 1.35;
+        }
+
+        #exportHistoryButton { background: #1D6F42; }
+        #exportHistoryButton:hover { transform: translateY(-3px); box-shadow: 0 8px 15px rgba(29,111,66,.3); }
+
+        .save-button { background-color: #28a745; padding: 5px 12px; font-size: 13px; border-radius: 6px; }
+        .save-button:hover { background-color: #218838; }
+        .save-button:disabled { cursor: not-allowed; opacity: 0.6; }
+
+        .print-button { background-color: #555555; color: #fff; border: none; padding: 5px 10px; font-size: 0.8em; border-radius: 8px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; font-family: 'Kanit', sans-serif; }
+        .print-button:hover { background-color: #333333; }
+        .print-button:disabled { cursor: not-allowed; opacity: 0.6; }
+        
+        /* Pagination */
+        .pagination-button {
+            margin: 0 3px;
+            padding: 0.4rem 0.8rem;
+            border-radius: 6px;
+            border: 1px solid #ccc;
+            background: #f8f9fa;
+            color: #333;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        .pagination-button:hover { background: #007bff; color: #fff; border-color: #007bff; }
+        .pagination-button.active { background: #0056b3; color: #fff; font-weight: bold; border-color: #0056b3; }
+        .pagination-button:disabled { background: #e0e0e0; color: #999; cursor: not-allowed; border-color: #ccc; }
+        
+        /* ==================== 6. Table ==================== */
+        table {
+            width: 100%;
+            min-width: 100%;
+            border-collapse: collapse;
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.05);
+        }
+        table thead th {
+            background-color: var(--primary-color);
+            color: white;
+            padding: 15px 12px;
+            text-align: center;
+            font-weight: 450;
+            white-space: nowrap;
+            font-size: 1em;
+        }
+        table tbody tr {
+            background-color: var(--card-background);
+            transition: background-color 0.2s ease, transform 0.2s ease;
+        }
+        table tbody tr:hover {
+            background-color: #f7f9fb;
+            transform: scale(1.01);
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
+        }
+        table td {
+            padding: 13px;
+            text-align: center;
+            border-bottom: 1px solid var(--border-color);
+            vertical-align: middle;
+            font-size: 0.95em;
+        }
+        
+        .status-cell-content, .action-cell-content {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 5px;
+        }
+        .status-approved, .status-rejected, .status-pending {
+            min-width: 80px;
+            padding: 6px 12px;
+            border-radius: 20px;
+            font-weight: 600;
+            font-size: 0.9em;
+            display: inline-flex;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+        }
+        .status-approved { background-color: var(--approved-color); color: white; }
+        .status-rejected { background-color: var(--rejected-color); color: white; }
+        .status-pending { background-color: var(--pending-color); color: #333; }
+        
+/* ==================== 7. Loading Overlay (โทนมืดโปร่งแสง) ==================== */
+        #loading-overlay {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(15, 23, 42, 0.82);
+            backdrop-filter: blur(5px);
+            -webkit-backdrop-filter: blur(5px);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+            transition: opacity 0.3s ease, visibility 0.3s ease;
+            opacity: 0;
+            visibility: hidden;
+        }
+        #loading-overlay.visible {
+            opacity: 1;
+            visibility: visible;
+        }
+        #loading-overlay .loading-svg-wrap {
+            width: 200px;
+            height: 200px; /* ลดความสูงกล่องลงให้พอดีกับตัวไอคอน ไม่ให้มีที่ว่างด้านล่างเยอะ */
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-bottom: -5px; /* ดึงให้ชิดตัวหนังสือมากขึ้น (ปรับเพิ่ม/ลดได้ เช่น -8px ถึง -25px) */
+            transform: translateY(5px); /* ขยับตัวไอคอนลงมา (เปลี่ยนเลขมาก = ลงเยอะ, ใส่เครื่องหมายลบ = ขึ้น) */
+        }
+
+        #loading-overlay .loading-dots::after {
+            content: "";
+            display: inline-block;
+            width: 24px;
+            text-align: left;
+            animation: loadingDotsCycle 1.6s steps(1, end) infinite;
+        }
+        @keyframes loadingDotsCycle {
+            0%, 19%   { content: ""; }
+            20%, 39%  { content: "."; }
+            40%, 59%  { content: ".."; }
+            60%, 79%  { content: "..."; }
+            80%, 100% { content: "...."; }
+        }
+        .loading-text { margin-top: 15px; font-size: 1.2em; font-weight: 500; color: var(--text-color); }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+
+        #loading-overlay .loading-text {
+            margin-top: 8px;
+            font-size: 1.15em;
+            font-weight: 500;
+            color: #ffffff;
+            line-height: 1.3;
+        }
+        #loading-overlay .loading-dots::after {
+            content: "";
+            display: inline-block;
+            width: 24px;
+            text-align: left;
+            color: #ffffff;
+            animation: loadingDotsCycle 1.6s steps(1, end) infinite;
+        }
+
+        /* ==================== 8. AI Chat Widget ==================== */
+        #chat-toggle-btn {
+            position: fixed; bottom: 20px; right: 20px;
+            width: 60px; height: 60px;
+            background: var(--primary-gradient); color: white;
+            border-radius: 50%; display: flex; justify-content: center; align-items: center;
+            font-size: 24px; cursor: pointer; box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+            z-index: 9999; transition: transform 0.3s;
+        }
+        #chat-toggle-btn:hover { transform: scale(1.1); }
+        #ai-chat-window {
+            position: fixed; bottom: 90px; right: 20px;
+            width: 360px; height: 470px; background: white;
+            border-radius: 12px; box-shadow: 0 5px 25px rgba(0,0,0,0.2);
+            display: flex; flex-direction: column; z-index: 9999; overflow: hidden;
+            transition: opacity 0.3s, transform 0.3s;
+        }
+        #ai-chat-window.hidden { opacity: 0; pointer-events: none; transform: translateY(20px); }
+        .chat-header { background: var(--primary-color); color: white; padding: 15px; display: flex; justify-content: space-between; font-weight: 500; }
+        .chat-header button { background: none; border: none; color: white; cursor: pointer; }
+        .chat-body { flex: 1; padding: 15px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; background: #f9f9f9; }
+        .message { max-width: 85%; padding: 10px 15px; border-radius: 15px; font-size: 0.9em; line-height: 1.5; }
+        .user-message { background: #3498db; color: white; align-self: flex-end; border-bottom-right-radius: 2px; }
+        .ai-message { background: #e9ecef; color: var(--text-color); align-self: flex-start; border-bottom-left-radius: 2px; }
+        .chat-footer { display: flex; padding: 10px; border-top: 1px solid var(--border-color); background: white; }
+        .chat-footer input { flex: 1; padding: 10px; border: 1px solid #ddd; border-radius: 20px; outline: none; font-family: 'Kanit', sans-serif; }
+        .chat-footer button { background: var(--primary-color); color: white; border: none; border-radius: 50%; width: 40px; height: 40px; margin-left: 10px; cursor: pointer; }
+
+        /* ป้ายจุดแจ้งเตือนสีแดง (Notification Badge) บนไอคอนแชท */
+        .chat-badge {
+            position: absolute;
+            top: -4px;
+            right: -4px;
+            background-color: #ff3b30;
+            color: #ffffff;
+            font-size: 12px;
+            font-weight: 700;
+            min-width: 20px;
+            height: 20px;
+            line-height: 20px;
+            border-radius: 10px;
+            text-align: center;
+            padding: 0 5px;
+            box-sizing: border-box;
+            border: 2px solid #ffffff;
+            box-shadow: 0 2px 6px rgba(255, 59, 48, 0.5);
+            animation: pulseBadge 1.5s infinite;
+        }
+        @keyframes pulseBadge {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.15); }
+        }
+
+        /* ==================== สไตล์สำหรับปุ่มเอกสารประกอบใหม่ ==================== */
+        .doc-attach-cell {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        .btn-view-doc {
+            padding: 6px 14px;
+            border-radius: 12px;
+            font-size: 0.85em;
+            font-weight: 600;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            width: 105px;
+            text-decoration: none;
+            transition: all 0.2s ease;
+            cursor: pointer;
+            box-sizing: border-box;
+        }
+        .btn-view-doc.has-file {
+            background-color: #e8f4fd;
+            color: #1d8cf8;
+            border: 1px solid #b3d7ff;
+        }
+        .btn-view-doc.has-file:hover {
+            background-color: #1d8cf8;
+            color: #ffffff;
+            border-color: #1d8cf8;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 8px rgba(29, 140, 248, 0.2);
+        }
+        .btn-view-doc.no-file {
+            background-color: #f8f9fa;
+            color: #6c757d;
+            border: 1px solid #e2e8f0;
+            cursor: not-allowed;
+            pointer-events: none;
+        }
+
+        /* ==================== แถบล็อกอิน LINE แบบแคปซูลประหยัดพื้นที่ ==================== */
+        .admin-auth-bar {
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
+            background: #f8fafc;
+            border: 1px solid #cbd5e1;
+            padding: 5px 12px;
+            border-radius: 999px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+            margin: 0;
+            width: auto;
+            flex-wrap: wrap;
+        }
+        .auth-user-info {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+.auth-user-info {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            position: relative; /* สำคัญ: เพื่อให้เมนูธีมลอยอ้างอิงตำแหน่งจากกล่องนี้ */
+        }
+        .avatar-theme-trigger {
+            position: relative;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            border-radius: 50%;
+            transition: transform 0.2s ease;
+        }
+        .avatar-theme-trigger:hover {
+            transform: scale(1.08);
+        }
+        .auth-avatar {
+            width: 34px;
+            height: 34px;
+            border-radius: 50%;
+            object-fit: cover;
+            border: 2px solid #06C755;
+            display: block;
+        }
+        .avatar-palette-badge {
+            position: absolute;
+            bottom: -2px;
+            right: -3px;
+            width: 15px;
+            height: 15px;
+            border-radius: 50%;
+            background: var(--primary-gradient);
+            color: #ffffff;
+            font-size: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border: 1.5px solid #ffffff;
+            box-shadow: 0 1px 4px rgba(0,0,0,0.2);
+        }
+
+        /* หน้าต่าง Popover เลือกธีมสี */
+        .theme-picker-popover {
+            position: absolute;
+            top: 44px;
+            left: 0;
+            width: 245px;
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 16px;
+            padding: 14px;
+            box-shadow: 0 12px 30px rgba(15, 23, 42, 0.16);
+            z-index: 10000;
+            font-family: 'Kanit', sans-serif;
+            display: none;
+            animation: fadeDrop 0.2s ease-out;
+        }
+        .theme-picker-popover.open {
+            display: block;
+        }
+        @keyframes fadeDrop {
+            from { opacity: 0; transform: translateY(-8px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .theme-picker-title {
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: #1e293b;
+            margin-bottom: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        .theme-swatch-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px;
+        }
+        .theme-swatch-btn {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 4px;
+            padding: 7px 4px;
+            border-radius: 10px;
+            border: 1.5px solid #f1f5f9;
+            background: #f8fafc;
+            cursor: pointer;
+            font-family: 'Kanit', sans-serif;
+            font-size: 0.74rem;
+            color: #475569;
+            transition: all 0.15s ease;
+        }
+        .theme-swatch-btn:hover {
+            background: #f1f5f9;
+            transform: translateY(-1px);
+        }
+        .theme-swatch-btn.active {
+            border-color: var(--primary-color);
+            background: #eff6ff;
+            color: #0f172a;
+            font-weight: 600;
+        }
+        .swatch-circle {
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            border: 2px solid #ffffff;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.15);
+        }
+        #adminSubText {
+            display: none;
+        }
+        .role-badge {
+            padding: 2px 9px;
+            border-radius: 999px;
+            font-size: 0.78em;
+            font-weight: 700;
+            color: #fff;
+            margin-left: 5px;
+        }
+        .role-N1 { background: #3498db; }
+        .role-N2 { background: #f39c12; }
+        .role-N3 { background: #9b59b6; }
+        .role-VIP { background: linear-gradient(45deg, #f12711, #f5af19); }
+        .role-GUEST { background: #95a5a6; }
+
+        /* กล่องตารางยืดหดพอดีความสูงจอ + รองรับโน้ตบุ๊กสำนักงานจอเตี้ย */
+        .table-scroll-box {
+            flex: 1;
+            min-height: 0;
+            min-width: 0;
+            width: 100%;
+            box-sizing: border-box;
+            overflow-x: auto;
+            overflow-y: auto;
+            border-radius: 12px;
+            border: 1px solid #e2e8f0;
+        }
+        table thead th {
+            position: sticky;
+            top: 0;
+            z-index: 5;
+        }
+        @media (max-height: 820px) {
+            body { padding: 8px 12px; }
+            .container { height: calc(100dvh - 16px); padding: 10px 18px 8px 18px; }
+            .header-auth-row { padding-bottom: 8px; margin-bottom: 8px; }
+            h1 { font-size: 1.45em; }
+            .controls, .filter-controls { gap: 8px; margin-bottom: 8px; }
+            .controls input[type="date"], .filter-controls input[type="text"], .filter-controls select { padding: 5px 9px; font-size: 13.5px; }
+            .controls button, .filter-controls button, .action-button { padding: 6px 11px; font-size: 13.5px; }
+            table thead th { padding: 8px 8px; font-size: 0.88em; }
+            table td { padding: 6px 8px; font-size: 0.88em; }
+        }
+
+        .btn-line-login {
+            background-color: #06C755;
+            color: #ffffff;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 10px;
+            font-weight: 600;
+            font-family: 'Kanit', sans-serif;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            transition: all 0.2s ease;
+        }
+        .btn-line-login:hover { background-color: #05b34c; transform: translateY(-1px); }
+
+        .btn-line-logout {
+            background-color: #f1f2f6;
+            color: #57606f;
+            border: 1px solid #dfe4ea;
+            padding: 6px 12px;
+            border-radius: 8px;
+            font-size: 0.85em;
+            font-family: 'Kanit', sans-serif;
+            cursor: pointer;
+        }
+
+        /* ==================== Step Progress N1 -> N2 -> N3 ==================== */
+        .step-tracker {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 4px;
+            margin-bottom: 6px;
+            flex-wrap: wrap;
+        }
+        .step-pill {
+            font-size: 0.72em;
+            padding: 2px 7px;
+            border-radius: 6px;
+            font-weight: 600;
+            background: #edf2f7;
+            color: #718096;
+            border: 1px solid #e2e8f0;
+            white-space: nowrap;
+        }
+        .step-pill.done {
+            background: #d4edda;
+            color: #155724;
+            border-color: #c3e6cb;
+        }
+        .step-pill.active-turn {
+            background: #fff3cd;
+            color: #856404;
+            border-color: #ffeeba;
+            animation: pulseStep 1.5s infinite;
+        }
+        .step-pill.rejected {
+            background: #f8d7da;
+            color: #721c24;
+            border-color: #f5c6cb;
+        }
+        @keyframes pulseStep {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.06); }
+        }
+
+        .multi-action-group, .action-btn-group {
+            display: flex;
+            gap: 5px;
+            justify-content: center;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+        .btn-step-approve, .btn-approve-step {
+            background: var(--approve-btn-bg);
+            color: white;
+            border: none;
+            padding: 5px 10px;
+            border-radius: 8px;
+            font-size: 0.8em;
+            font-weight: 600;
+            font-family: 'Kanit', sans-serif;
+            cursor: pointer;
+        }
+        .btn-step-reject, .btn-reject-step {
+            background: var(--reject-btn-bg);
+            color: white;
+            border: none;
+            padding: 5px 9px;
+            border-radius: 8px;
+            font-size: 0.8em;
+            font-weight: 600;
+            font-family: 'Kanit', sans-serif;
+            cursor: pointer;
+        }
+        .btn-step-vip, .btn-vip-fast {
+            background: linear-gradient(45deg, #f12711, #f5af19);
+            color: white;
+            border: none;
+            padding: 5px 10px;
+            border-radius: 8px;
+            font-size: 0.8em;
+            font-weight: 600;
+            font-family: 'Kanit', sans-serif;
+            cursor: pointer;
+        }
+        .btn-step-reject, .btn-reject-step {
+            background: #e74c3c;
+            color: white;
+            border: none;
+            padding: 5px 9px;
+            border-radius: 8px;
+            font-size: 0.8em;
+            font-weight: 600;
+            font-family: 'Kanit', sans-serif;
+            cursor: pointer;
+        }
+        .btn-step-approve:disabled, .btn-step-vip:disabled, .btn-step-reject:disabled {
+            opacity: 0.5;
+            cursor: wait;
+        }
+
+        /* =========================================================
+           MODERN EXPORT HISTORY - PAGE SELECTOR
+           ========================================================= */
+        .export-options-container {
+            max-height: 300px;
+            overflow-y: auto;
+            padding: 6px;
+            margin-top: 12px;
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 14px;
+            text-align: left;
+            box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.03);
+        }
+        .export-options-container::-webkit-scrollbar { width: 7px; }
+        .export-options-container::-webkit-scrollbar-track { background: transparent; }
+        .export-options-container::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+        .export-options-container::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+        .export-option-label {
+            position: relative;
+            display: flex;
+            align-items: center;
+            min-height: 52px;
+            padding: 10px 14px;
+            margin-bottom: 6px;
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 11px;
+            cursor: pointer;
+            user-select: none;
+            font-family: 'Kanit', sans-serif;
+            font-size: 0.94rem;
+            font-weight: 400;
+            color: #334155;
+            transition: background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, transform 0.12s ease;
+        }
+        .export-option-label:last-child { margin-bottom: 0; }
+        .export-option-label:hover { background: #f8fafc; border-color: #94a3b8; box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06); }
+        .export-option-label:active { transform: scale(0.992); }
+        .export-option-label:first-child {
+            background: linear-gradient(135deg, #f1f5f9 0%, #e2e8f0 100%);
+            border-color: #cbd5e1;
+            margin-bottom: 8px;
+            font-weight: 500;
+            color: #1e293b;
+        }
+        .export-option-label:first-child:hover {
+            background: linear-gradient(135deg, #e2e8f0 0%, #cbd5e1 100%);
+            border-color: #94a3b8;
+        }
+        .export-option-label input[type="checkbox"] {
+            position: absolute;
+            opacity: 0;
+            pointer-events: none;
+        }
+        .checkbox-custom {
+            position: relative;
+            flex: 0 0 21px;
+            width: 21px;
+            height: 21px;
+            margin-right: 13px;
+            background: #ffffff;
+            border: 2px solid #cbd5e1;
+            border-radius: 6px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: transparent;
+            transition: background 0.18s ease, border-color 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease;
+        }
+        .export-option-label input[type="checkbox"]:checked + .checkbox-custom {
+            background: #1D6F42;
+            border-color: #1D6F42;
+            color: #ffffff;
+            box-shadow: 0 3px 8px rgba(29, 111, 66, 0.25);
+            transform: scale(1.03);
+        }
+        .export-option-label input[type="checkbox"]:checked + .checkbox-custom::after {
+            content: "✓";
+            font-family: Arial, sans-serif;
+            font-size: 14px;
+            font-weight: 700;
+            line-height: 1;
+            color: #ffffff;
+            animation: checkPop 0.18s ease-out;
+        }
+        @keyframes checkPop {
+            0% { transform: scale(0.4); opacity: 0; }
+            70% { transform: scale(1.15); opacity: 1; }
+            100% { transform: scale(1); }
+        }
+        .export-option-label.selected {
+            background: #f0fdf4;
+            border-color: #86efac;
+            color: #166534;
+            box-shadow: 0 2px 8px rgba(22, 101, 52, 0.06);
+        }
+        .export-option-label > div:last-child {
+            flex: 1;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .export-swal-popup { border-radius: 20px !important; padding: 22px !important; }
+        .export-swal-title {
+            margin-bottom: 4px !important;
+            font-family: 'Kanit', sans-serif !important;
+            font-size: 1.35rem !important;
+            font-weight: 600 !important;
+            color: #0f172a !important;
+        }
+        .export-swal-subtitle {
+            margin-top: 2px;
+            margin-bottom: 4px;
+            font-family: 'Kanit', sans-serif;
+            font-size: 0.86rem;
+            color: #64748b;
+        }
+        .export-selected-count {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 28px;
+            height: 26px;
+            padding: 0 9px;
+            margin-left: 5px;
+            background: #dcfce7;
+            border: 1px solid #bbf7d0;
+            border-radius: 999px;
+            color: #166534;
+            font-family: 'Kanit', sans-serif;
+            font-size: 0.78rem;
+            font-weight: 600;
+            transition: all 0.2s ease;
+        }
+        @media (max-width: 576px) {
+            .export-options-container { max-height: 270px; padding: 5px; border-radius: 12px; }
+            .export-option-label { min-height: 50px; padding: 9px 12px; font-size: 0.9rem; border-radius: 10px; }
+            .checkbox-custom { width: 20px; height: 20px; flex-basis: 20px; margin-right: 11px; }
+            .export-swal-popup { width: calc(100% - 24px) !important; padding: 18px !important; border-radius: 18px !important; }
+        }
+
+        /* ==================== 9. First-Time Password Gate ==================== */
+#password-gate-overlay {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    background: rgba(20, 30, 48, 0.92);
+    backdrop-filter: blur(8px);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    z-index: 20000;
+    padding: 20px;
+    box-sizing: border-box;
+}
+#password-gate-overlay.hidden {
+    display: none;
+}
+.password-gate-card {
+    background: #ffffff;
+    width: 100%;
+    max-width: 400px;
+    border-radius: 16px;
+    padding: 32px 28px;
+    text-align: center;
+    box-shadow: 0 15px 35px rgba(0, 0, 0, 0.3);
+    font-family: 'Kanit', sans-serif;
+}
+.password-gate-icon {
+    width: 64px; height: 64px;
+    margin: 0 auto 16px;
+    border-radius: 50%;
+    background: var(--primary-gradient);
+    color: #fff;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    font-size: 26px;
+}
+.password-gate-card h2 {
+    margin: 0 0 8px 0;
+    color: var(--primary-color);
+    font-size: 1.45em;
+    font-weight: 600;
+}
+.password-gate-card p {
+    margin: 0 0 20px 0;
+    color: #64748b;
+    font-size: 0.92em;
+}
+.password-gate-input {
+    width: 100%;
+    padding: 12px 15px;
+    border: 1.5px solid #cbd5e1;
+    border-radius: 10px;
+    font-family: 'Kanit', sans-serif;
+    font-size: 1rem;
+    text-align: center;
+    box-sizing: border-box;
+    margin-bottom: 12px;
+    outline: none;
+}
+.password-gate-input:focus {
+    border-color: #3498db;
+    box-shadow: 0 0 0 3px rgba(52, 152, 219, 0.2);
+}
+.password-gate-btn {
+    width: 100%;
+    padding: 12px;
+    border: none;
+    border-radius: 10px;
+    background: var(--primary-gradient);
+    color: #fff;
+    font-family: 'Kanit', sans-serif;
+    font-size: 1rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: transform 0.2s, box-shadow 0.2s;
+}
+.password-gate-btn:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 15px rgba(52, 152, 219, 0.3);
+}
+.password-gate-btn:disabled {
+    opacity: 0.6;
+    cursor: wait;
+}
+.password-gate-error {
+    color: #e74c3c;
+    font-size: 0.88em;
+    margin-top: 10px;
+    min-height: 20px;
+}
+/* ==================== 9.1 Forced LINE Login Gate ==================== */
+#line-login-gate-overlay {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(15, 23, 42, 0.94);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    z-index: 19999;
+    padding: 20px;
+    box-sizing: border-box;
+}
+#line-login-gate-overlay.hidden {
+    display: none !important;
+}
+
+/* ==================== 10. Floating Pie Chart Overlay ==================== */
+#ai-chart-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.55);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    z-index: 15000;
+    padding: 20px;
+    opacity: 0;
+    visibility: hidden;
+    transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+#ai-chart-overlay.visible {
+    opacity: 1;
+    visibility: visible;
+}
+.ai-chart-modal {
+    background: rgba(255, 255, 255, 0.96);
+    border: 1px solid rgba(255, 255, 255, 0.8);
+    border-radius: 24px;
+    width: 100%;
+    max-width: 540px;
+    padding: 28px;
+    box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.35);
+    font-family: 'Kanit', sans-serif;
+    transform: scale(0.9) translateY(20px);
+    transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+    position: relative;
+}
+#ai-chart-overlay.visible .ai-chart-modal {
+    transform: scale(1) translateY(0);
+}
+.ai-chart-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin-bottom: 16px;
+}
+.ai-chart-title {
+    font-size: 1.35rem;
+    font-weight: 600;
+    color: var(--primary-color);
+    margin: 0;
+}
+.ai-chart-subtitle {
+    font-size: 0.88rem;
+    color: #64748b;
+    margin-top: 2px;
+}
+.ai-chart-close {
+    background: #f1f5f9;
+    border: none;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    color: #475569;
+    font-size: 1.1rem;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.2s;
+}
+.ai-chart-close:hover {
+    background: #fee2e2;
+    color: #ef4444;
+    transform: rotate(90deg);
+}
+.ai-chart-tabs {
+    display: flex;
+    gap: 8px;
+    background: #f1f5f9;
+    padding: 5px;
+    border-radius: 12px;
+    margin-bottom: 18px;
+}
+.ai-chart-tab {
+    flex: 1;
+    padding: 8px 12px;
+    border: none;
+    border-radius: 9px;
+    background: transparent;
+    color: #64748b;
+    font-family: 'Kanit', sans-serif;
+    font-size: 0.9rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+.ai-chart-tab.active {
+    background: #ffffff;
+    color: var(--primary-color);
+    box-shadow: 0 2px 6px rgba(0,0,0,0.08);
+    font-weight: 600;
+}
+.ai-chart-canvas-wrap {
+    position: relative;
+    height: 290px;
+    width: 100%;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+}
+.ai-chart-footer-stats {
+    margin-top: 18px;
+    padding-top: 14px;
+    border-top: 1px solid #e2e8f0;
+    display: flex;
+    justify-content: space-around;
+    text-align: center;
+}
+.chart-stat-box span {
+    display: block;
+    font-size: 0.78rem;
+    color: #64748b;
+}
+.chart-stat-box strong {
+    font-size: 1.15rem;
+    color: var(--primary-color);
+}
+/* ==================== Top Leave Ranking & Drill-down ==================== */
+.top-leave-list {
+    max-height: 290px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding-right: 4px;
+    text-align: left;
+}
+.top-leave-list::-webkit-scrollbar { width: 6px; }
+.top-leave-list::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+
+.top-leave-item {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    overflow: hidden;
+    flex-shrink: 0;
+    transition: all 0.2s ease;
+}
+.top-leave-item:hover {
+    border-color: #94a3b8;
+    background: #f1f5f9;
+}
+.top-leave-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 11px 14px;
+    cursor: pointer;
+    user-select: none;
+}
+.top-rank-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+.rank-badge {
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.82rem;
+    font-weight: 700;
+    background: #e2e8f0;
+    color: #475569;
+}
+.rank-badge.top-1 { background: #fef08a; color: #854d0e; border: 1px solid #fde047; }
+.rank-badge.top-2 { background: #e2e8f0; color: #334155; border: 1px solid #cbd5e1; }
+.rank-badge.top-3 { background: #fed7aa; color: #9a3412; border: 1px solid #fdba74; }
+
+.emp-clean-name {
+    font-weight: 600;
+    font-size: 0.96rem;
+    color: #1e293b;
+}
+.top-rank-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.leave-count-pill {
+    background: #dbeafe;
+    color: #1d4ed8;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 0.85rem;
+    font-weight: 600;
+}
+.drill-arrow {
+    color: #64748b;
+    font-size: 0.85rem;
+    transition: transform 0.25s ease;
+}
+.top-leave-item.open .drill-arrow {
+    transform: rotate(180deg);
+}
+.top-leave-detail {
+    display: none;
+    padding: 10px 14px 14px 14px;
+    background: #ffffff;
+    border-top: 1px dashed #cbd5e1;
+    font-size: 0.85rem;
+}
+.top-leave-item.open .top-leave-detail {
+    display: block;
+}
+.detail-type-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 8px;
+}
+.detail-chip {
+    padding: 3px 9px;
+    border-radius: 6px;
+    font-size: 0.8rem;
+    font-weight: 500;
+}
+.chip-al { background: #e0f2fe; color: #0369a1; }
+.chip-sl-paid { background: #dcfce7; color: #15803d; }
+.chip-sl-unpaid { background: #fef3c7; color: #b45309; }
+.chip-bl { background: #f3e8ff; color: #7e22ce; }
+
+.detail-history-list {
+    margin: 0;
+    padding-left: 16px;
+    color: #475569;
+    line-height: 1.6;
+}
+/* ==================== Clean AI Quick Action Bar ==================== */
+.quick-chips-bar {
+    display: flex;
+    gap: 6px;
+    padding: 8px 10px;
+    background: #ffffff;
+    border-top: 1px solid #f1f5f9;
+    overflow-x: auto;
+    white-space: nowrap;
+    scrollbar-width: none; /* ซ่อน scrollbar ใน Firefox */
+}
+.quick-chips-bar::-webkit-scrollbar {
+    display: none; /* ซ่อน scrollbar ใน Chrome/Safari */
+}
+.quick-chip-btn {
+    flex-shrink: 0;
+    padding: 5px 11px;
+    border-radius: 999px;
+    border: 1px solid #e2e8f0;
+    background: #f8fafc;
+    color: #334155;
+    font-family: 'Kanit', sans-serif;
+    font-size: 0.78rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+.quick-chip-btn:hover {
+    background: #eff6ff;
+    border-color: #93c5fd;
+    color: #1d4ed8;
+}
+.chat-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.chat-header-actions button {
+    background: rgba(255, 255, 255, 0.15);
+    border: none;
+    color: white;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.85rem;
+    transition: background 0.2s;
+}
+.chat-header-actions button:hover {
+    background: rgba(255, 255, 255, 0.3);
+}
+/* ==================== Summary Card inside AI Chat ==================== */
+.chat-summary-card {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 12px;
+    margin-top: 4px;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+    font-size: 0.85rem;
+}
+.chat-summary-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding-bottom: 8px;
+    margin-bottom: 10px;
+    border-bottom: 1px solid #f1f5f9;
+    font-weight: 600;
+    color: var(--primary-color);
+}
+.chat-summary-total-badge {
+    background: #eff6ff;
+    color: #1d4ed8;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 0.78rem;
+}
+.chat-stat-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+    margin-bottom: 10px;
+    text-align: center;
+}
+.chat-stat-mini {
+    background: #f8fafc;
+    border-radius: 8px;
+    padding: 6px 4px;
+    border: 1px solid #f1f5f9;
+}
+.chat-stat-mini span {
+    display: block;
+    font-size: 0.72rem;
+    color: #64748b;
+}
+.chat-stat-mini strong {
+    font-size: 1.05rem;
+    line-height: 1.2;
+}
+.chat-queue-bar {
+    background: #fffbeb;
+    border: 1px solid #fde68a;
+    color: #92400e;
+    border-radius: 8px;
+    padding: 5px 8px;
+    font-size: 0.76rem;
+    margin-bottom: 10px;
+    text-align: center;
+}
+.chat-type-list {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 5px 10px;
+    font-size: 0.78rem;
+    color: #475569;
+    padding-top: 8px;
+    border-top: 1px dashed #e2e8f0;
+}
+.chat-type-item {
+    display: flex;
+    justify-content: space-between;
+}
+.chat-type-item b {
+    color: #1e293b;
+}
+/* ==================== Theme-Synced Buttons & Surfaces (วางท้ายสุด) ==================== */
+        #loadDataButton, #summaryButton, #summaryButton2, #AddButton {
+            background: var(--primary-gradient) !important;
+            color: #ffffff !important;
+        }
+        #resetButton {
+            background: var(--reset-btn-bg) !important;
+            color: #ffffff !important;
+        }
+        #sortButton {
+            background: var(--sort-btn-bg) !important;
+            color: #ffffff !important;
+        }
+        #exportHistoryButton {
+            background: var(--export-btn-bg) !important;
+            color: #ffffff !important;
+        }
+        #resetButton:hover, #sortButton:hover, #exportHistoryButton:hover {
+            filter: brightness(0.92);
+            transform: translateY(-2px);
+        }
+
+        .btn-step-approve, .btn-approve-step {
+            background: var(--approve-btn-bg) !important;
+            color: #ffffff !important;
+        }
+        .btn-step-reject, .btn-reject-step {
+            background: var(--reject-btn-bg) !important;
+            color: #ffffff !important;
+        }
+
+        .pagination-button.active {
+            background-color: var(--pagination-active-bg) !important;
+            border-color: var(--pagination-active-bg) !important;
+            color: #ffffff !important;
+        }
+
+        .admin-auth-bar,
+        .theme-picker-popover,
+        #ai-chat-window,
+        .chat-footer,
+        .quick-chips-bar,
+        .ai-chart-modal {
+            background-color: var(--card-background);
+            color: var(--text-color);
+            border-color: var(--border-color);
+        }
+        .chat-body {
+            background-color: var(--surface-muted);
+        }
+        .chat-footer input,
+        .controls input[type="date"],
+        .filter-controls input[type="text"],
+        .filter-controls select,
+        #roleQueueFilter {
+            background-color: var(--surface-muted);
+            color: var(--text-color);
+            border-color: var(--border-color);
+        }
+        table tbody tr {
+            background-color: var(--card-background);
+            color: var(--text-color);
+        }
+        table tbody tr:hover {
+            background-color: var(--surface-muted);
+        }
+        table td {
+            border-bottom-color: var(--border-color);
+        }
+
+        /* ==================== Enhanced Theme System ==================== */
+        body {
+            background: var(--background-color) !important;
+            transition: background-color .28s ease, color .28s ease;
+        }
+        .container {
+            background: var(--card-background) !important;
+            color: var(--text-color) !important;
+            border: 1px solid var(--border-color);
+            transition: background-color .28s ease, color .28s ease, border-color .28s ease, box-shadow .28s ease;
+        }
+        .header-auth-row, .table-scroll-box { border-color: var(--border-color) !important; }
+        .header-divider { color: var(--border-color) !important; }
+        h1, .ai-chart-title, .chart-stat-box strong, .chat-summary-header {
+            color: var(--primary-color) !important;
+        }
+        table thead th { background: var(--primary-color) !important; }
+        table tbody tr, table tbody tr td {
+            background-color: var(--card-background);
+            color: var(--text-color);
+        }
+        table tbody tr:hover, table tbody tr:hover td {
+            background-color: var(--surface-muted) !important;
+        }
+        .theme-picker-popover {
+            background: var(--card-background) !important;
+            color: var(--text-color) !important;
+            border-color: var(--border-color) !important;
+            backdrop-filter: blur(16px);
+        }
+        .theme-picker-title { color: var(--primary-color) !important; }
+        .theme-swatch-btn {
+            background: var(--surface-muted);
+            color: var(--text-color);
+            border-color: var(--border-color);
+        }
+        .theme-swatch-btn.active {
+            background: var(--surface-muted) !important;
+            color: var(--primary-color) !important;
+            border-color: var(--primary-color) !important;
+            box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary-color) 16%, transparent);
+        }
+        .admin-auth-bar, .chat-footer, .quick-chips-bar, .ai-chart-modal,
+        .chat-summary-card, .top-leave-item, .top-leave-detail, .export-options-container {
+            background-color: var(--card-background);
+            color: var(--text-color);
+            border-color: var(--border-color);
+        }
+        .chat-body, .chat-stat-mini, .quick-chip-btn, .export-option-label {
+            background-color: var(--surface-muted);
+            color: var(--text-color);
+            border-color: var(--border-color);
+        }
+        .chat-footer input, .controls input[type="date"], .filter-controls input[type="text"],
+        .filter-controls select, #roleQueueFilter {
+            background-color: var(--surface-muted) !important;
+            color: var(--text-color) !important;
+            border-color: var(--border-color) !important;
+        }
+        .chat-header, .chat-footer button { background: var(--primary-color) !important; }
+        .spinner { border-color: var(--border-color); border-top-color: var(--primary-color); }
+        .avatar-palette-badge { background: var(--primary-gradient) !important; }
+
+        /* ==================== Midnight / All-theme AI Chat Contrast Fix ==================== */
+        #ai-chat-window {
+            background: var(--card-background) !important;
+            color: var(--text-color) !important;
+            border: 1px solid var(--border-color);
+        }
+        #ai-chat-window .chat-body {
+            background: var(--background-color) !important;
+            color: var(--text-color) !important;
+        }
+        #ai-chat-window .message.ai-message {
+            background: var(--surface-muted) !important;
+            color: var(--text-color) !important;
+            border: 1px solid var(--border-color);
+        }
+        #ai-chat-window .message.user-message {
+            background: var(--primary-color) !important;
+            color: #ffffff !important;
+        }
+        #ai-chat-window .chat-footer {
+            background: var(--card-background) !important;
+            border-top: 1px solid var(--border-color) !important;
+        }
+        #ai-chat-window .chat-footer input {
+            background: var(--surface-muted) !important;
+            color: var(--text-color) !important;
+            border: 1px solid var(--border-color) !important;
+        }
+        #ai-chat-window .chat-footer input::placeholder {
+            color: var(--text-color) !important;
+            opacity: .62;
+        }
+        #ai-chat-window .chat-summary-card,
+        #ai-chat-window .chat-summary-card * {
+            color: var(--text-color);
+        }
+        #ai-chat-window .chat-summary-card {
+            background: var(--card-background) !important;
+            border-color: var(--border-color) !important;
+        }
+        #ai-chat-window .chat-summary-header {
+            color: var(--primary-color) !important;
+            border-bottom-color: var(--border-color) !important;
+        }
+        #ai-chat-window .chat-summary-total-badge {
+            background: var(--surface-muted) !important;
+            color: var(--primary-color) !important;
+            border: 1px solid var(--border-color);
+        }
+        #ai-chat-window .chat-stat-mini {
+            background: var(--surface-muted) !important;
+            border-color: var(--border-color) !important;
+        }
+        #ai-chat-window .chat-stat-mini span {
+            color: var(--text-color) !important;
+            opacity: .78;
+        }
+        #ai-chat-window .chat-stat-mini strong,
+        #ai-chat-window .chat-type-item b {
+            color: var(--text-color) !important;
+        }
+        #ai-chat-window .chat-type-list {
+            color: var(--text-color) !important;
+            border-top-color: var(--border-color) !important;
+        }
+        #ai-chat-window .chat-queue-bar {
+            background: var(--surface-muted) !important;
+            border-color: var(--border-color) !important;
+            color: var(--text-color) !important;
+        }
+        /* Force nested response text (including inline-styled spans) to follow the theme.
+           Keep user bubbles, header controls and explicit semantic status colors intact. */
+        #ai-chat-window .ai-message p,
+        #ai-chat-window .ai-message div,
+        #ai-chat-window .ai-message span,
+        #ai-chat-window .ai-message li,
+        #ai-chat-window .ai-message small,
+        #ai-chat-window .ai-message label {
+            color: var(--text-color) !important;
+        }
+        #ai-chat-window .ai-message a {
+            color: var(--primary-color) !important;
+        }
+        #ai-chat-window .chat-header,
+        #ai-chat-window .chat-header * {
+            color: #ffffff !important;
+        }
+        #ai-chat-window .chat-footer button {
+            color: #ffffff !important;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; }
+        }
+
+    
+        /* ==================== Midnight readability: Leave summary / ranking modal ==================== */
+        .ai-chart-modal {
+            color: var(--text-color) !important;
+        }
+        .ai-chart-modal .ai-chart-title,
+        .ai-chart-modal h1,
+        .ai-chart-modal h2,
+        .ai-chart-modal h3 {
+            color: var(--text-color) !important;
+        }
+        .ai-chart-modal .chart-stat-box span {
+            color: #b8c5d8 !important;
+            opacity: 1 !important;
+        }
+        .ai-chart-modal .chart-stat-box strong {
+            color: #43c7ff !important;
+        }
+        .ai-chart-modal .top-leave-list {
+            scrollbar-color: #71829b transparent;
+        }
+        .ai-chart-modal .top-leave-list::-webkit-scrollbar-thumb {
+            background: #71829b !important;
+        }
+        .ai-chart-modal .top-leave-item {
+            background: #172235 !important;
+            border-color: #3b4b63 !important;
+        }
+        .ai-chart-modal .top-leave-item:hover {
+            background: #1d2c43 !important;
+            border-color: #7187a5 !important;
+        }
+        .ai-chart-modal .emp-clean-name {
+            color: #edf4ff !important;
+        }
+        .ai-chart-modal .drill-arrow {
+            color: #a9bad1 !important;
+        }
+        .ai-chart-modal .leave-count-pill {
+            background: #dceaff !important;
+            color: #1248c8 !important;
+        }
+        .ai-chart-modal .top-leave-detail {
+            background: #111b2b !important;
+            color: #e5edf8 !important;
+            border-top-color: #3b4b63 !important;
+        }
+        .ai-chart-modal .detail-history-list,
+        .ai-chart-modal .detail-history-list li,
+        .ai-chart-modal .detail-history-list b {
+            color: #e5edf8 !important;
+        }
+        .ai-chart-modal .detail-history-list span {
+            color: #b8c5d8 !important;
+        }
+        .ai-chart-modal .top-leave-empty,
+        .ai-chart-modal .top-leave-hint {
+            color: #b8c5d8 !important;
+        }
+        .ai-chart-modal .top-leave-item,
+        .ai-chart-modal .top-leave-detail,
+        .ai-chart-modal .emp-clean-name,
+        .ai-chart-modal .chart-stat-box span {
+            text-shadow: none !important;
+        }
+        /* ==================== UI Mode & Theme Layout Styles ==================== */
+
+
+        /* ==================== Duplicate Record Delete Column ==================== */
+        .gear-toggle-btn {
+            background: rgba(255, 255, 255, 0.16);
+            border: 1px solid rgba(255, 255, 255, 0.28);
+            color: #ffffff;
+            width: 26px;
+            height: 26px;
+            border-radius: 50%;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            margin-left: 6px;
+            font-size: 0.82rem;
+            transition: all 0.25s ease;
+            vertical-align: middle;
+        }
+        .gear-toggle-btn:hover {
+            background: rgba(255, 255, 255, 0.32);
+            transform: rotate(60deg);
+        }
+        .gear-toggle-btn.active {
+            background: #ef4444;
+            border-color: #fca5a5;
+            transform: rotate(90deg);
+            box-shadow: 0 0 8px rgba(239, 68, 68, 0.6);
+        }
+
+        /* ซ่อนคอลัมน์ลบเป็นค่าเริ่มต้น จะเปิดเมื่อมีคลาส .show-delete-col บนตาราง */
+        #dataTable .delete-col-cell {
+            display: none;
+        }
+        #dataTable.show-delete-col .delete-col-cell {
+            display: table-cell;
+        }
+        body[data-ui-layout="cards"] #dataTable.show-delete-col tbody td.delete-col-cell {
+            display: flex;
+        }
+
+        .dup-badge {
+            display: inline-block;
+            background: #fef2f2;
+            color: #dc2626;
+            border: 1px solid #fecaca;
+            font-size: 0.72rem;
+            font-weight: 600;
+            padding: 1px 7px;
+            border-radius: 999px;
+            margin-bottom: 4px;
+            animation: pulseBadge 1.8s infinite;
+        }
+        .btn-delete-record {
+            background: #ef4444;
+            color: #ffffff;
+            border: none;
+            padding: 5px 10px;
+            border-radius: 8px;
+            font-size: 0.78rem;
+            font-weight: 600;
+            font-family: 'Kanit', sans-serif;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            transition: all 0.15s ease;
+        }
+        .btn-delete-record:hover {
+            background: #dc2626;
+            transform: translateY(-1px);
+            box-shadow: 0 3px 8px rgba(239, 68, 68, 0.28);
+        }
+
+.workspace-body {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    min-width: 0;
+    gap: 12px;
+}
+.sidebar-panel {
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+}
+.main-content-panel {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    min-width: 0;
+}
+.sidebar-section-title { display: none; }
+
+.theme-picker-popover {
+    position: absolute;
+    top: 46px;
+    left: 0;
+    width: 310px;
+    background: var(--card-background) !important;
+    color: var(--text-color) !important;
+    border: 1px solid var(--border-color) !important;
+    border-radius: 18px;
+    padding: 16px;
+    box-shadow: 0 20px 45px rgba(15, 23, 42, 0.25);
+    z-index: 10000;
+    font-family: 'Kanit', sans-serif;
+    display: none;
+    animation: fadeDrop 0.22s ease-out;
+}
+.theme-picker-popover.open { display: block; }
+.theme-section-label {
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--primary-color);
+    margin-bottom: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+.layout-style-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin-bottom: 14px;
+    padding-bottom: 12px;
+    border-bottom: 1px dashed var(--border-color);
+}
+.layout-style-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    padding: 9px 4px;
+    border-radius: 12px;
+    border: 1.5px solid var(--border-color);
+    background: var(--surface-muted);
+    color: var(--text-color);
+    cursor: pointer;
+    font-family: 'Kanit', sans-serif;
+    font-size: 0.74rem;
+    font-weight: 500;
+    transition: all 0.2s ease;
+}
+.layout-style-btn i { font-size: 1.15rem; color: var(--primary-color); }
+.layout-style-btn:hover { transform: translateY(-2px); border-color: var(--primary-color); }
+.layout-style-btn.active {
+    background: var(--primary-gradient) !important;
+    color: #ffffff !important;
+    border-color: transparent !important;
+}
+.layout-style-btn.active i { color: #ffffff !important; }
+
+/* โหมดที่ 2: แถบข้าง SaaS (เริ่มต้นย่อเห็นแต่ไอคอน / กดปุ่มเพื่อขยายดูชื่อและวันที่ได้) */
+#sidebarToggleBtn {
+    display: none;
+}
+
+body[data-ui-layout="sidebar"] { padding: 0; }
+body[data-ui-layout="sidebar"] .container {
+    height: 100dvh;
+    border-radius: 0;
+    padding: 14px 20px;
+}
+body[data-ui-layout="sidebar"] .workspace-body {
+    flex-direction: row;
+    gap: 14px;
+    align-items: stretch;
+}
+
+/* จัดให้แถบซ้ายสูงเสมอกับกล่องค้นหาด้านบน และขอบตารางด้านล่างพอดีเป๊ะตามภาพตัวอย่าง */
+body[data-ui-layout="sidebar"] .sidebar-panel {
+    width: 64px;
+    height: auto;
+    align-self: stretch;
+    margin-top: 0px;      /* ขอบบนชิดระดับเดียวกับแถบค้นหา ชื่อ-สกุล: */
+    margin-bottom: 48px;  /* ขอบล่างหยุดตรงเส้นขอบล่างของกล่องตาราง (เหนือปุ่มเลขหน้า) */
+    background: var(--surface-muted);
+    border: 1px solid var(--border-color);
+    border-radius: 16px;
+    padding: 10px 8px;
+    overflow-y: auto;
+    overflow-x: hidden;
+    gap: 10px;
+    transition: width 0.25s ease, padding 0.25s ease;
+}
+
+body[data-ui-layout="sidebar"] #sidebarToggleBtn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: 100%;
+    padding: 9px 8px;
+    border-radius: 10px;
+    border: 1px solid var(--border-color);
+    background: var(--card-background);
+    color: var(--primary-color);
+    font-family: 'Kanit', sans-serif;
+    font-size: 0.82rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+body[data-ui-layout="sidebar"] #sidebarToggleBtn:hover {
+    background: var(--primary-gradient);
+    color: #ffffff;
+    border-color: transparent;
+}
+body[data-ui-layout="sidebar"] #sidebarToggleBtn .sidebar-toggle-text,
+body[data-ui-layout="sidebar"] .sidebar-section-title,
+body[data-ui-layout="sidebar"] .controls label,
+body[data-ui-layout="sidebar"] .controls input[type="date"],
+body[data-ui-layout="sidebar"] #loadDataButton span,
+body[data-ui-layout="sidebar"] #resetButton span {
+    display: none;
+}
+body[data-ui-layout="sidebar"] .controls {
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 0;
+}
+body[data-ui-layout="sidebar"] .controls button,
+body[data-ui-layout="sidebar"] .controls .action-button {
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    justify-content: center;
+    border-radius: 12px;
+    font-size: 1rem;
+}
+
+/* สถานะเมื่อกดขยาย: แสดงทั้งไอคอน + ชื่อเมนู + ช่องเลือกวันที่ (กว้าง 260px) */
+body[data-ui-layout="sidebar"].sidebar-expanded .sidebar-panel {
+    width: 260px;
+    padding: 14px;
+}
+body[data-ui-layout="sidebar"].sidebar-expanded #sidebarToggleBtn {
+    justify-content: space-between;
+    padding: 9px 12px;
+}
+body[data-ui-layout="sidebar"].sidebar-expanded #sidebarToggleBtn i {
+    transform: rotate(180deg);
+}
+body[data-ui-layout="sidebar"].sidebar-expanded #sidebarToggleBtn .sidebar-toggle-text {
+    display: inline;
+}
+body[data-ui-layout="sidebar"].sidebar-expanded .sidebar-section-title {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--primary-color);
+}
+body[data-ui-layout="sidebar"].sidebar-expanded .controls {
+    align-items: stretch;
+}
+body[data-ui-layout="sidebar"].sidebar-expanded .controls label {
+    display: block;
+    font-size: 0.82rem;
+    margin-bottom: -4px;
+}
+body[data-ui-layout="sidebar"].sidebar-expanded .controls input[type="date"] {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+    padding: 8px 10px;
+    font-size: 0.85rem;
+}
+body[data-ui-layout="sidebar"].sidebar-expanded #loadDataButton span,
+body[data-ui-layout="sidebar"].sidebar-expanded #resetButton span {
+    display: inline;
+}
+body[data-ui-layout="sidebar"].sidebar-expanded .controls button,
+body[data-ui-layout="sidebar"].sidebar-expanded .controls .action-button {
+    width: 100%;
+    height: auto;
+    padding: 9px 12px;
+    justify-content: flex-start;
+    font-size: 0.88rem;
+}
+body[data-ui-layout="sidebar"].sidebar-expanded #summaryButton::after { content: " ตารางสรุปทั้งหมด"; }
+body[data-ui-layout="sidebar"].sidebar-expanded #summaryButton2::after { content: " ข้อมูลรายบุคคล"; }
+body[data-ui-layout="sidebar"].sidebar-expanded #AddButton::after { content: " เพิ่ม/ลบ พนักงาน"; }
+body[data-ui-layout="sidebar"].sidebar-expanded #exportHistoryButton::after { content: " ส่งออกลงระบบ SSI"; }
+
+body[data-ui-layout="sidebar"] .filter-controls {
+    justify-content: flex-start;
+    background: var(--surface-muted);
+    padding: 10px 14px;
+    border-radius: 14px;
+    border: 1px solid var(--border-color);
+    margin-bottom: 10px;
+    gap: 10px;
+}
+body[data-ui-layout="sidebar"] .filter-controls input[type="text"] { flex: 1; min-width: 160px; }
+
+/* โหมดที่ 3: การ์ดฟีด (เปลี่ยนแถวตารางเป็นการ์ด) */
+body[data-ui-layout="cards"] .container {
+    background: color-mix(in srgb, var(--card-background) 88%, transparent) !important;
+    backdrop-filter: blur(16px);
+    border-radius: 24px;
+}
+body[data-ui-layout="cards"] .controls,
+body[data-ui-layout="cards"] .filter-controls {
+    background: var(--surface-muted);
+    padding: 8px 14px;
+    border-radius: 14px;
+    border: 1px solid var(--border-color);
+    margin-bottom: 8px;
+}
+body[data-ui-layout="cards"] .table-scroll-box { border: none; background: transparent; padding: 4px; }
+body[data-ui-layout="cards"] #dataTable,
+body[data-ui-layout="cards"] #dataTable tbody { display: block; width: 100%; box-shadow: none; }
+body[data-ui-layout="cards"] #dataTable thead { display: none; }
+body[data-ui-layout="cards"] #dataTable tbody {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+    gap: 14px;
+}
+body[data-ui-layout="cards"] #dataTable tbody tr {
+    display: flex;
+    flex-direction: column;
+    background: var(--card-background) !important;
+    border: 1px solid var(--border-color);
+    border-top: 4px solid var(--primary-color);
+    border-radius: 16px;
+    padding: 14px 16px;
+    box-shadow: 0 6px 18px rgba(15, 23, 42, 0.06);
+    gap: 6px;
+}
+body[data-ui-layout="cards"] #dataTable tbody tr:hover { transform: translateY(-3px); }
+body[data-ui-layout="cards"] #dataTable tbody td {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 4px 0;
+    border-bottom: 1px dashed color-mix(in srgb, var(--border-color) 60%, transparent);
+    font-size: 0.88rem;
+    text-align: right;
+    background: transparent !important;
+}
+body[data-ui-layout="cards"] #dataTable tbody td::before {
+    content: attr(data-label);
+    font-weight: 600;
+    color: var(--primary-color);
+    opacity: 0.85;
+    text-align: left;
+    font-size: 0.82rem;
+}
+body[data-ui-layout="cards"] #dataTable tbody td[data-label="ชื่อ-สกุล"] {
+    order: -2;
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: var(--primary-color) !important;
+    border-bottom: 1.5px solid var(--border-color);
+    padding-bottom: 8px;
+}
+body[data-ui-layout="cards"] #dataTable tbody td[data-label="ชื่อ-สกุล"]::before { content: "👤 พนักงาน"; }
+body[data-ui-layout="cards"] #dataTable tbody td[data-label="ดำเนินการ"] {
+    border-bottom: none;
+    padding-top: 8px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+}
+body[data-ui-layout="cards"] #dataTable tbody td[data-label="ดำเนินการ"]::before { display: none; }
+
+/* ซ่อนคอลัมน์ลบเป็นค่าเริ่มต้น และแสดงเมื่อกดเปิดโหมดลบ (.show-delete-col) ในทุกโหมด */
+#dataTable .delete-col-cell {
+    display: none !important;
+}
+
+#dataTable.show-delete-col .delete-col-cell {
+    display: table-cell !important;
+}
+
+body[data-ui-layout="cards"] #dataTable.show-delete-col tbody td.delete-col-cell {
+    display: flex !important;
+    justify-content: center;
+    padding-top: 8px;
+}
+
+body[data-ui-layout="cards"] #dataTable.show-delete-col tbody td.delete-col-cell::before {
+    display: none;
+}
+/* ซ่อนปุ่ม "โหมดลบซ้ำ" ในทุกโหมดก่อน */
+#cardModeDeleteToggle {
+    display: none !important;
+}
+
+/* แสดงเฉพาะเมื่อเป็นโหมดการ์ดฟีด (data-ui-layout="cards") */
+body[data-ui-layout="cards"] #cardModeDeleteToggle {
+    display: inline-flex !important;
+}
+.approval-container { max-width: 1120px; margin: 24px auto; padding: 0 16px; font-family: 'Kanit', sans-serif; }
+.approval-tabs { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; }
+.tab-btn { border: 1px solid #e5e7eb; background: #fff; padding: 10px 16px; border-radius: 12px; cursor: pointer; font-weight: 500; display: inline-flex; align-items: center; gap: 8px; }
+.tab-btn.active { background: linear-gradient(135deg, #6165d7, #f99a4d); color: #fff; border-color: transparent; }
+.badge { background: rgba(0,0,0,0.12); padding: 2px 8px; border-radius: 999px; font-size: 12px; }
+.approval-toolbar { display: flex; gap: 12px; margin-bottom: 16px; }
+.table-card { background: #fff; border-radius: 16px; overflow-x: auto; box-shadow: 0 8px 24px rgba(38,38,79,0.06); }
+.approval-table { width: 100%; border-collapse: collapse; }
+.approval-table th, .approval-table td { padding: 14px 16px; text-align: left; border-bottom: 1px solid #f1f5f9; }
