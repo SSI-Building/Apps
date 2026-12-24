@@ -222,17 +222,32 @@
     <button type="button" data-ttab="timeTabHistory" aria-pressed="false" onclick="showTimeTab('timeTabHistory')">ประวัติ</button>
   </div>
   <div id="timeTabForm">
-    <form class="card" onsubmit="submitTimeForm(event)">
+  <form class="card" onsubmit="submitTimeForm(event)">
       <label>วันที่เกิดรายการ<input id="timeDate" type="date" required></label>
       <label>ประเภทการแจ้ง
-        <select id="timeType" required>
+        <select id="timeType" required onchange="toggleTimeInputs()">
           <option value="">เลือกประเภท</option>
           <option>ลืมบันทึกเวลาเข้า</option>
           <option>ลืมบันทึกเวลาออก</option>
-          <option>บันทึกเวลาไม่ถูกต้อง</option>
+          <option>ลืมบันทึกเวลาเข้า-ออก</option>
         </select>
       </label>
-      <label>เวลาที่ต้องการแจ้ง<input id="timeValue" type="time" required></label>
+
+      <div id="timeSingleWrap">
+        <label id="timeValueLabel">เวลาที่ต้องการแจ้ง
+          <input id="timeValue" type="time" required>
+        </label>
+      </div>
+
+      <div id="timeRangeWrap" class="two" hidden>
+        <label>เวลาเข้า
+          <input id="timeInValue" type="time">
+        </label>
+        <label>เวลาออก
+          <input id="timeOutValue" type="time">
+        </label>
+      </div>
+
       <label>เหตุผล<textarea id="timeReason" placeholder="อธิบายเหตุผลประกอบคำขอ" required></textarea></label>
       <button class="primary" type="submit">ส่งคำขอแก้ไขเวลา</button>
     </form>
