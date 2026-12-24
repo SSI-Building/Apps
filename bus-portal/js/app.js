@@ -377,10 +377,13 @@ async function fetchLeaveBalance(lineUserId) {
     }
 
     renderLeaveQuotaFromSet(data.set1, data.set2);
+    if (typeof fetchOtHistory === "function" && (typeof isOtHistoryLoaded === "undefined" || !isOtHistoryLoaded)) fetchOtHistory();
+    if (typeof fetchTimeHistory === "function" && (typeof isTimeHistoryLoaded === "undefined" || !isTimeHistoryLoaded)) fetchTimeHistory();
   } catch (err) {
     console.error("โหลดสิทธิ์การลาไม่สำเร็จ:", err);
   }
 }
+
 
 function renderLeaveQuotaFromSet(set1, set2) {
   if (!set1 || !set2) return;
