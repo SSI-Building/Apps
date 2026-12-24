@@ -128,6 +128,9 @@ function enterApp(user){
   if (typeof fetchLeaveHistory === "function") {
     fetchLeaveHistory();
   }
+  if (typeof fetchOtHistory === "function") {
+    fetchOtHistory();
+  }
 }
 
 // 1. ล็อคอินด้วย LINE LIFF (ใช้ร่วมกันทั้ง User และ Admin)
