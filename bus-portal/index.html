@@ -214,6 +214,7 @@
   </div>
 </section>
 
+
 <!-- ===== ระบบลืมบันทึกเวลา ===== -->
 <section id="timePage" class="hidden">
   <div class="card page-head"><button class="back" type="button" aria-label="ย้อนกลับ" onclick="goHome()">‹</button><h2>แจ้งลืมบันทึกเวลา</h2></div>
@@ -222,8 +223,7 @@
     <button type="button" data-ttab="timeTabHistory" aria-pressed="false" onclick="showTimeTab('timeTabHistory')">ประวัติ</button>
   </div>
   <div id="timeTabForm">
-    
-<form class="card" onsubmit="submitTimeForm(event)">
+    <form class="card" onsubmit="submitTimeForm(event)">
       <label>วันที่เกิดรายการ<input id="timeDate" type="date" required></label>
       <label>ประเภทการแจ้ง
         <select id="timeType" required onchange="toggleTimeInputs()">
@@ -252,11 +252,6 @@
       <label>เหตุผล<textarea id="timeReason" placeholder="อธิบายเหตุผลประกอบคำขอ" required></textarea></label>
       <button class="primary" type="submit">ส่งคำขอแก้ไขเวลา</button>
     </form>
-
-      <label>เหตุผล<textarea id="timeReason" placeholder="อธิบายเหตุผลประกอบคำขอ" required></textarea></label>
-      <button class="primary" type="submit">ส่งคำขอแก้ไขเวลา</button>
-    </form>
-    
   </div>
   <div id="timeTabHistory" hidden>
     <div id="timeHistoryList"></div>
