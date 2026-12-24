@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BUS EasyLeave - Dashboard Admin</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+</head>
+<body data-ui-layout="default">
+  <canvas id="particle-bg"></canvas>
+
+  <div class="container">
+    <div class="header-auth-row">
+      <h1>
+        <span style="cursor:pointer;display:inline-flex;align-items:center;gap:10px;">
+          <img id="appBrandLogo" class="easyleave-logo" alt="EasyLeave" />
+          <span class="easyleave-brand">BUS EasyLeave</span>
+        </span>
+      </h1>
+      <div class="admin-auth-bar" id="adminAuthBar"></div>
+    </div>
+
+    <div class="workspace-body">
+      <aside class="sidebar-panel">
+        <button type="button" id="sidebarToggleBtn">
+          <i class="fa-solid fa-angles-right"></i>
+          <span class="sidebar-toggle-text">เมนู</span>
+        </button>
+        <div class="controls">
+          <button type="button" id="loadDataButton"><span>โหลดข้อมูล</span></button>
+          <button type="button" id="resetButton"><span>รีเซ็ต</span></button>
+          <button type="button" id="summaryButton" onclick="location.href='leave-summary.html'">ตารางสรุป</button>
+          <button type="button" id="summaryButton2" onclick="location.href='leave-individual.html'">รายบุคคล</button>
+          <button type="button" id="AddButton" onclick="location.href='manage-employees.html'">เพิ่ม/ลบ พนักงาน</button>
+          <button type="button" id="registerAdminBtn" onclick="location.href='register-admin.html'">ลงทะเบียนแอดมิน</button>
+          <button type="button" id="exportHistoryButton">ส่งออก SSI</button>
+        </div>
+      </aside>
+
+      <section class="main-content-panel">
+        <div class="filter-controls">
+          <select id="requestTypeFilter" aria-label="กรองประเภทรายการ">
+            <option value="ALL">ทุกประเภท</option>
+            <option value="LEAVE">ใบลา</option>
+            <option value="OT">โอที (N2)</option>
+            <option value="TIME_MISS">ลืมบันทึกเวลา (N1)</option>
+          </select>
+          <input id="searchInput" type="text" placeholder="ค้นหาชื่อ-สกุล..." />
+          <button type="button" id="sortButton">เรียงลำดับ <span class="sort-dir-tag">ใหม่-เก่า</span></button>
+        </div>
+
+        <div class="table-scroll-box">
+          <table id="dataTable">
+            <thead>
+              <tr>
+                <th>ประเภท</th>
+                <th>ชื่อ-สกุล</th>
+                <th>วันที่</th>
+                <th>รายละเอียด</th>
+                <th>สถานะ</th>
+                <th>ดำเนินการ</th>
+                <th class="delete-col-cell">ลบ</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+
+        <div id="pagination"></div>
+      </section>
+    </div>
+  </div>
+
+  <div id="loading-overlay">
+    <div class="loading-svg-wrap"><img src="loading.svg" alt="Loading" width="200" height="200" /></div>
+    <div class="loading-text">กำลังประมวลผล<span class="loading-dots"></span></div>
+  </div>
+
+  <script src="font.js"></script>
+  <script src="logo.js"></script>
+  <script src="request-types-approval.js"></script>
+  <script src="table.js"></script>
+</body>
+</html>
