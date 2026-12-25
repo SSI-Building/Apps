@@ -190,13 +190,21 @@
     <section class="view-panel" id="view-summary" data-view="summary" hidden>
       <div class="summary-strip">
         <div class="kpi-box"><span>พนักงานทั้งหมด</span><strong id="kpiEmployees">0</strong></div>
-        <div class="kpi-box"><span>ลาสะสมรวม (ชม.)</span><strong id="kpiLeaveHours">0</strong></div>
+        <div class="kpi-box"><span>วันลาที่ใช้รวม (ชม.)</span><strong id="kpiLeaveHours">0</strong></div>
         <div class="kpi-box"><span>OT รวม (ชม.)</span><strong id="kpiOtHours">0</strong></div>
         <div class="kpi-box"><span>ลืมบันทึกเวลารวม</span><strong id="kpiMissedCount">0</strong></div>
       </div>
+      <div class="sum-actions">
+        <div class="mode-switch">
+          <button type="button" data-mode="balance" aria-pressed="true">สิทธิคงเหลือ</button>
+          <button type="button" data-mode="records" aria-pressed="false">สิทธิที่ใช้ไป</button>
+        </div>
+        <button type="button" id="sumPrint" class="btn-light-outline"><i class="fas fa-print"></i> พิมพ์</button>
+        <button type="button" id="sumExcel" class="btn-success"><i class="fas fa-file-excel"></i> ส่งออก Excel</button>
+      </div>
       <div class="toolbar-card sum-bar">
         <input type="search" id="sumSearch" placeholder="ค้นหาชื่อ รหัส หรือตำแหน่ง..." aria-label="ค้นหาพนักงาน" />
-        <select id="sumSort" aria-label="เรียงตาม"><option value="code">รหัสพนักงาน</option><option value="name">ชื่อ-สกุล</option><option value="dept">ตำแหน่ง</option><option value="al">ลาพักร้อน</option><option value="sl">ลาป่วย</option><option value="bl">ลากิจ</option><option value="otHours">OT รวม</option><option value="missed">ลืมบันทึกเวลา</option></select>
+        <select id="sumSort" aria-label="เรียงตาม"><option value="code">รหัสพนักงาน</option><option value="name">ชื่อ-สกุล</option><option value="dept">ตำแหน่ง</option><option value="total">วันลารวม</option><option value="al">ลาพักร้อน</option><option value="sl">ลาป่วย</option><option value="bl">ลากิจ</option><option value="otHours">OT รวม</option><option value="missed">ลืมบันทึกเวลา</option></select>
         <button type="button" id="sumDir" class="btn-muted"></button>
       </div>
       <div class="table-card">
@@ -217,6 +225,11 @@
             <tbody id="tbody-summary"></tbody>
           </table>
         </div>
+      </div>
+      <div class="sum-pager">
+        <button type="button" id="sumPrev" class="btn-light-outline" aria-label="หน้าก่อน"><i class="fas fa-chevron-left"></i></button>
+        <span id="sumInfo"></span>
+        <button type="button" id="sumNext" class="btn-light-outline" aria-label="หน้าถัดไป"><i class="fas fa-chevron-right"></i></button>
       </div>
     </section>
 
@@ -292,6 +305,8 @@
     </div>
   </div>
 
+  <div id="printArea"></div>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
   <script src="js/font.js"></script>
   <script src="js/app.js"></script>
   <script src="js/leave.js"></script>
