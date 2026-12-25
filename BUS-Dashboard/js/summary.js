@@ -20,12 +20,12 @@
     const { ot, time: missed } = window.PortalState.data;
     return (db?.[mode] || []).map((r) => {
       const code = String(r.empId ?? "");
-      const myOt = ot.filter((x) => x.empCode === code);
+      const myOt = ot.filter((x) => x.empCode === code && x.status === "approved");
       return {
         code, name: String(r.name ?? ""), dept: r.position || "-",
         al: Number(r.al) || 0, sl: Number(r.sl) || 0, bl: Number(r.bl) || 0,
         ot: myOt.reduce((s, x) => s + Number(x.hours || 0), 0),
-        missed: missed.filter((x) => x.empCode === code).length
+        missed: missed.filter((x) => x.empCode === code && x.status === "approved").length
       };
     });
   };
@@ -66,8 +66,9 @@
     const { ot, time: missed } = window.PortalState.data;
     $("kpiEmployees").textContent = db ? rows("balance").length : "-";
     $("kpiLeaveHours").textContent = db ? (used.reduce((s, r) => s + r.al + r.sl + r.bl, 0) / 60).toFixed(1) : "-";
-    $("kpiOtHours").textContent = ot.length ? ot.reduce((s, x) => s + Number(x.hours || 0), 0).toFixed(1) : "-";
-    $("kpiMissedCount").textContent = missed.length || "-";
+    const okOt = ot.filter((x) => x.status === "approved");
+    $("kpiOtHours").textContent = okOt.length ? okOt.reduce((s, x) => s + Number(x.hours || 0), 0).toFixed(1) : "-";
+    $("kpiMissedCount").textContent = missed.filter((x) => x.status === "approved").length || "-";
     draw();
   };
 
