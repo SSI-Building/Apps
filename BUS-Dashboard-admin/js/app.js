@@ -11,6 +11,10 @@ window.PortalConfig = {
     pending: "รออนุมัติ",
     approved: "อนุมัติแล้ว",
     rejected: "ไม่อนุมัติ"
+  },
+  approverRoleByModule: {
+    time: "N1",
+    ot: "N2"
   }
 };
 
@@ -18,6 +22,7 @@ window.PortalState = {
   activeView: "leave",
   sortDesc: true,
   page: 1,
+  currentUser: null, // ตั้งค่าจาก line-auth.js เช่น { code, name, role: "N1" | "N2" }
   filters: {
     startDate: "",
     endDate: "",
@@ -36,13 +41,29 @@ window.PortalState = {
   pendingDecision: null
 };
 
+window.PortalAuth = {
+  getRole() {
+    const u = window.PortalState.currentUser || window.CurrentUser || window.PortalUser || {};
+    return String(u.role || u.level || u.rank || "").trim().toUpperCase();
+  },
+  canApprove(moduleName) {
+    const required = window.PortalConfig.approverRoleByModule[moduleName];
+    if (!required) return true; // แท็บอื่น (เช่น leave) ยังไม่ล็อกตาม N1/N2
+    return this.getRole() === String(required).toUpperCase();
+  },
+  isLockedStatus(status) {
+    const s = String(status || "pending").trim().toLowerCase();
+    return s !== "pending" && s !== "รออนุมัติ";
+  }
+};
+
 window.PortalUtils = {
   esc(v) {
     return String(v ?? "")
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
+      .replace(/&/g, "&")
+      .replace(/</g, "<")
+      .replace(/>/g, ">")
+      .replace(/"/g, """);
   },
   setLoading(show, text = "กำลังโหลดข้อมูล...") {
     const overlay = document.getElementById("loading-overlay");
@@ -162,21 +183,46 @@ function annualLeave(startDate) {
 window.openDecisionModal = function(moduleName, id) {
   const item = (window.PortalState.data[moduleName] || []).find((x) => x.id === id);
   if (!item) return;
-  window.PortalState.pendingDecision = { moduleName, id };
+
+  const locked = window.PortalAuth.isLockedStatus(item.status);
+  const allowed = window.PortalAuth.canApprove(moduleName);
+  const canAct = !locked && allowed;
+
+  window.PortalState.pendingDecision = canAct ? { moduleName, id } : null;
   document.getElementById("decisionModalTitle").textContent = `พิจารณารายการ (${item.id})`;
-  document.getElementById("decisionSummary").innerHTML = `<div><strong>${window.PortalUtils.esc(item.name)}</strong> (${window.PortalUtils.esc(item.empCode)})</div><div>วันที่: ${window.PortalUtils.esc(item.date || "-")}</div>`;
-  document.getElementById("decisionRemark").value = item.remark || "";
+  document.getElementById("decisionSummary").innerHTML =
+    `<div><strong>${window.PortalUtils.esc(item.name)}</strong> (${window.PortalUtils.esc(item.empCode)})</div>` +
+    `<div>วันที่: ${window.PortalUtils.esc(item.date || "-")}</div>` +
+    (locked ? `<div class="text-muted">รายการนี้ดำเนินการแล้ว ไม่สามารถแก้ไขสถานะได้</div>` : "") +
+    (!allowed ? `<div class="text-muted">เฉพาะระดับ ${window.PortalConfig.approverRoleByModule[moduleName]} เท่านั้นที่มีสิทธิ์อนุมัติ</div>` : "");
+
+  const remarkEl = document.getElementById("decisionRemark");
+  remarkEl.value = item.remark || "";
+  remarkEl.disabled = !canAct;
+
+  const approveBtn = document.getElementById("btnApproveItem");
+  const rejectBtn = document.getElementById("btnRejectItem");
+  approveBtn.disabled = !canAct;
+  rejectBtn.disabled = !canAct;
+  approveBtn.hidden = !canAct;
+  rejectBtn.hidden = !canAct;
+
   document.getElementById("decisionModal").hidden = false;
 };
 
 function applyDecision(nextStatus) {
   const pending = window.PortalState.pendingDecision;
   if (!pending) return;
-  const item = (window.PortalState.data[pending.moduleName] || []).find((x) => x.id === pending.id);
-  if (item) {
-    item.status = nextStatus;
-    item.remark = document.getElementById("decisionRemark").value.trim();
-  }
+
+  const { moduleName, id } = pending;
+  if (!window.PortalAuth.canApprove(moduleName)) return;
+
+  const item = (window.PortalState.data[moduleName] || []).find((x) => x.id === id);
+  if (!item || window.PortalAuth.isLockedStatus(item.status)) return;
+
+  item.status = nextStatus;
+  item.remark = document.getElementById("decisionRemark").value.trim();
+
   document.getElementById("decisionModal").hidden = true;
   window.PortalState.pendingDecision = null;
   window.PortalRender.renderAll();
@@ -237,6 +283,7 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   document.getElementById("closeDecisionModal").addEventListener("click", () => {
+    window.PortalState.pendingDecision = null;
     document.getElementById("decisionModal").hidden = true;
   });
   document.getElementById("btnApproveItem").addEventListener("click", () => applyDecision("approved"));
