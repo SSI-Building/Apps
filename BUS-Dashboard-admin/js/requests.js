@@ -4,36 +4,10 @@
     ot: "https://script.google.com/macros/s/AKfycbx7KgARiI-R9nIznIHAHwGiflBIy-NKhNGFH5glMomM-IZY564xYmJND_8nRLrLiORA/exec",
     time: "https://script.google.com/macros/s/AKfycbz5izENQNDBPgjoljK2T8gbXXWcTbxaJEYO5CHJvG_Nj03vppZtXZZTyZUM7GKQM0zw/exec"
   };
-  const REQUIRED_ROLE = {
-    time: "N1", // ลืมบันทึกเวลา -> N1 เท่านั้น
-    ot: "N2"    // อนุมัติ OT -> N2 เท่านั้น
-  };
-
   const $ = (id) => document.getElementById(id);
   const { esc, statusBadge } = window.PortalUtils;
   const state = window.PortalState;
   const message = { ot: "กำลังโหลดข้อมูล...", time: "กำลังโหลดข้อมูล..." };
-
-  // อ่านระดับผู้ใช้ปัจจุบันจากหน้าเว็บ/Auth (รองรับทั้ง object และข้อความมุมขวาบน เช่น "ระดับ N1")
-  const getUserRole = () => {
-    const authUser = window.PortalAuth?.user || state.currentUser || {};
-    const fromAuth = authUser.role || authUser.level || authUser.rank || "";
-    const fromDom = $("adminRole")?.textContent || document.querySelector(".user-role, .admin-role")?.textContent || "";
-    const raw = String(fromAuth || fromDom).toUpperCase();
-    const match = raw.match(/\b(N\d+)\b/);
-    return match ? match[1] : raw.trim();
-  };
-
-  const canApprove = (kind) => {
-    const need = REQUIRED_ROLE[kind];
-    if (!need) return true;
-    return getUserRole() === need;
-  };
-
-  const isLocked = (status) => {
-    const s = String(status || "pending").trim().toLowerCase();
-    return s !== "pending" && s !== "รออนุมัติ";
-  };
 
   const load = async (kind) => {
     try {
@@ -56,16 +30,6 @@
     window.PortalRender.renderAll();
   };
 
-  const renderActionCell = (kind, r) => {
-    if (isLocked(r.status)) {
-      return `<button type="button" class="btn-sm" disabled style="opacity:0.55;cursor:not-allowed;">ดำเนินการแล้ว</button>`;
-    }
-    if (!canApprove(kind)) {
-      return `<span style="color:#94a3b8;font-size:12px;">เฉพาะ ${REQUIRED_ROLE[kind]}</span>`;
-    }
-    return `<button type="button" class="btn-sm" data-decide="${esc(r.id)}">พิจารณา</button>`;
-  };
-
   const render = (kind, cols, cells) => {
     if (state.activeView !== kind) return;
     const f = state.filters;
@@ -82,7 +46,7 @@
 
     $(`tbody-${kind}`).innerHTML = rows.length
       ? rows.slice((state.page - 1) * size, state.page * size).map((r) =>
-          `<tr>${cells(r).map((v) => `<td>${esc(v || "-")}</td>`).join("")}<td>${statusBadge(r.status)}</td><td>${renderActionCell(kind, r)}</td></tr>`).join("")
+          `<tr>${cells(r).map((v) => `<td>${esc(v || "-")}</td>`).join("")}<td>${statusBadge(r.status)}</td><td><button type="button" class="btn-sm" data-decide="${esc(r.id)}">พิจารณา</button></td></tr>`).join("")
       : `<tr><td colspan="${cols}">${esc(message[kind] || "ไม่พบรายการ")}</td></tr>`;
     window.PortalRender.renderPagination(rows.length);
   };
@@ -103,8 +67,7 @@
     const btn = e.target.closest("[data-decide]");
     if (!btn) return;
     const r = state.data[kind].find((x) => x.id === btn.dataset.decide);
-    if (!r || isLocked(r.status) || !canApprove(kind)) return;
-
+    if (!r) return;
     window.openDecisionModal(kind, r.id);
     const detail = kind === "ot" ? `${r.start} - ${r.end} (${r.hours} ชม.)` : `${r.type} ${r.time}`;
     $("decisionSummary").insertAdjacentHTML("beforeend", `<div>${esc(detail)}</div><div>เหตุผล: ${esc(r.reason || "-")}</div>`);
@@ -115,17 +78,6 @@
   window.applyDecision = async (status) => {
     const pending = state.pendingDecision;
     if (!pending || !API[pending.moduleName]) return localDecision(status);
-
-    const item = (state.data[pending.moduleName] || []).find((x) => x.id === pending.id);
-    if (!item || isLocked(item.status)) {
-      alert("รายการนี้ดำเนินการไปแล้ว ไม่สามารถแก้ไขสถานะได้");
-      return;
-    }
-    if (!canApprove(pending.moduleName)) {
-      alert(`เฉพาะระดับ ${REQUIRED_ROLE[pending.moduleName]} เท่านั้นที่มีสิทธิ์อนุมัติ`);
-      return;
-    }
-
     const buttons = [$("btnApproveItem"), $("btnRejectItem")];
     buttons.forEach((b) => (b.disabled = true));
     window.PortalUtils.setLoading(true, "กำลังบันทึก...");

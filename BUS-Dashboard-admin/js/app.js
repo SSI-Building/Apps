@@ -11,10 +11,6 @@ window.PortalConfig = {
     pending: "รออนุมัติ",
     approved: "อนุมัติแล้ว",
     rejected: "ไม่อนุมัติ"
-  },
-  approverRoleByModule: {
-    time: "N1",
-    ot: "N2"
   }
 };
 
@@ -22,7 +18,6 @@ window.PortalState = {
   activeView: "leave",
   sortDesc: true,
   page: 1,
-  currentUser: null,
   filters: {
     startDate: "",
     endDate: "",
@@ -41,36 +36,13 @@ window.PortalState = {
   pendingDecision: null
 };
 
-(function initPortalAuthHelpers() {
-  const existing = window.PortalAuth || {};
-  existing.getRole = existing.getRole || function () {
-    const u = existing.user || window.PortalState.currentUser || window.CurrentUser || window.PortalUser || {};
-    const raw = String(u.role || u.level || u.rank || "").toUpperCase();
-    const match = raw.match(/\b(N\d+)\b/);
-    return match ? match[1] : raw.trim();
-  };
-  existing.canApprove = existing.canApprove || function (moduleName) {
-    const required = window.PortalConfig.approverRoleByModule[moduleName];
-    if (!required) return true;
-    return existing.getRole() === String(required).toUpperCase();
-  };
-  existing.isLockedStatus = existing.isLockedStatus || function (status) {
-    const s = String(status || "pending").trim().toLowerCase();
-    return s !== "pending" && s !== "รออนุมัติ";
-  };
-  if (!existing.ready) {
-    existing.ready = Promise.resolve();
-  }
-  window.PortalAuth = existing;
-})();
-
 window.PortalUtils = {
   esc(v) {
     return String(v ?? "")
-      .replace(/&/g, "&")
-      .replace(/</g, "<")
-      .replace(/>/g, ">")
-      .replace(/"/g, """);
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
   },
   setLoading(show, text = "กำลังโหลดข้อมูล...") {
     const overlay = document.getElementById("loading-overlay");
@@ -101,21 +73,16 @@ window.PortalRender = {
 
   updateCounts() {
     const d = window.PortalState.data;
-    const setText = (id, val) => {
-      const el = document.getElementById(id);
-      if (el) el.textContent = val;
-    };
-    setText("count-leave", d.leave.filter((x) => x.status === "pending").length);
-    setText("count-ot", d.ot.filter((x) => x.status === "pending").length);
-    setText("count-time", d.time.filter((x) => x.status === "pending").length);
+    document.getElementById("count-leave").textContent = d.leave.filter((x) => x.status === "pending").length;
+    document.getElementById("count-ot").textContent = d.ot.filter((x) => x.status === "pending").length;
+    document.getElementById("count-time").textContent = d.time.filter((x) => x.status === "pending").length;
   },
 
   renderTypeOptions() {
     const select = document.getElementById("filterType");
-    if (!select) return;
     const view = window.PortalState.activeView;
     const prev = select.value;
-    const options = ['<option value="">ทั้งหมด</option>'];
+    let options = ['<option value="">ทั้งหมด</option>'];
     if (view === "leave") {
       options.push('<option value="AL">ลาพักร้อน (AL)</option>', '<option value="SL">ลาป่วย (SL)</option>', '<option value="BL">ลากิจ (BL)</option>');
     } else if (view === "time") {
@@ -151,17 +118,12 @@ window.PortalRender = {
     });
 
     const rows = [...map.values()];
-    const setText = (id, val) => {
-      const el = document.getElementById(id);
-      if (el) el.textContent = val;
-    };
-    setText("kpiEmployees", rows.length);
-    setText("kpiLeaveHours", rows.reduce((s, x) => s + (x.al + x.sl + x.bl) * 8, 0));
-    setText("kpiOtHours", rows.reduce((s, x) => s + x.otHours, 0).toFixed(1));
-    setText("kpiMissedCount", rows.reduce((s, x) => s + x.missed, 0));
+    document.getElementById("kpiEmployees").textContent = rows.length;
+    document.getElementById("kpiLeaveHours").textContent = rows.reduce((s, x) => s + (x.al + x.sl + x.bl) * 8, 0);
+    document.getElementById("kpiOtHours").textContent = rows.reduce((s, x) => s + x.otHours, 0).toFixed(1);
+    document.getElementById("kpiMissedCount").textContent = rows.reduce((s, x) => s + x.missed, 0);
 
     const tbody = document.getElementById("tbody-summary");
-    if (!tbody) return;
     const { esc } = window.PortalUtils;
     tbody.innerHTML = rows.length
       ? rows.map((r) => `<tr><td>${esc(r.code)}</td><td>${esc(r.name)}</td><td>${esc(r.dept)}</td><td>${r.al} วัน</td><td>${r.sl} วัน</td><td>${r.bl} วัน</td><td>${r.otHours.toFixed(1)}</td><td>${r.missed}</td></tr>`).join("")
@@ -170,7 +132,6 @@ window.PortalRender = {
 
   renderEmployeesView() {
     const tbody = document.getElementById("tbody-employees");
-    if (!tbody) return;
     const { esc } = window.PortalUtils;
     const list = window.PortalState.data.employees;
     tbody.innerHTML = list.length
@@ -180,7 +141,6 @@ window.PortalRender = {
 
   renderPagination(totalItems) {
     const wrap = document.getElementById("paginationBar");
-    if (!wrap) return;
     const totalPages = Math.max(1, Math.ceil(totalItems / window.PortalConfig.pageSize));
     if (totalItems === 0) { wrap.innerHTML = ""; return; }
     let html = "";
@@ -191,6 +151,7 @@ window.PortalRender = {
   }
 };
 
+// พักร้อน 6 วัน เมื่ออายุงานครบ 1 ปี
 function annualLeave(startDate) {
   if (!startDate) return "-";
   const due = new Date(startDate + "T00:00");
@@ -198,53 +159,28 @@ function annualLeave(startDate) {
   return due <= new Date() ? 6 : 0;
 }
 
-window.openDecisionModal = function (moduleName, id) {
+window.openDecisionModal = function(moduleName, id) {
   const item = (window.PortalState.data[moduleName] || []).find((x) => x.id === id);
   if (!item) return;
-
-  const locked = window.PortalAuth.isLockedStatus(item.status);
-  const allowed = window.PortalAuth.canApprove(moduleName);
-  const canAct = !locked && allowed;
-
-  window.PortalState.pendingDecision = canAct ? { moduleName, id } : null;
+  window.PortalState.pendingDecision = { moduleName, id };
   document.getElementById("decisionModalTitle").textContent = `พิจารณารายการ (${item.id})`;
-  document.getElementById("decisionSummary").innerHTML =
-    `<div><strong>${window.PortalUtils.esc(item.name)}</strong> (${window.PortalUtils.esc(item.empCode)})</div>` +
-    `<div>วันที่: ${window.PortalUtils.esc(item.date || "-")}</div>` +
-    (locked ? `<div class="text-muted">รายการนี้ดำเนินการแล้ว ไม่สามารถแก้ไขสถานะได้</div>` : "") +
-    (!allowed ? `<div class="text-muted">เฉพาะระดับ ${window.PortalConfig.approverRoleByModule[moduleName]} เท่านั้นที่มีสิทธิ์อนุมัติ</div>` : "");
-
-  const remarkEl = document.getElementById("decisionRemark");
-  remarkEl.value = item.remark || "";
-  remarkEl.disabled = !canAct;
-
-  const approveBtn = document.getElementById("btnApproveItem");
-  const rejectBtn = document.getElementById("btnRejectItem");
-  approveBtn.disabled = !canAct;
-  rejectBtn.disabled = !canAct;
-  approveBtn.hidden = !canAct;
-  rejectBtn.hidden = !canAct;
-
+  document.getElementById("decisionSummary").innerHTML = `<div><strong>${window.PortalUtils.esc(item.name)}</strong> (${window.PortalUtils.esc(item.empCode)})</div><div>วันที่: ${window.PortalUtils.esc(item.date || "-")}</div>`;
+  document.getElementById("decisionRemark").value = item.remark || "";
   document.getElementById("decisionModal").hidden = false;
 };
 
-window.applyDecision = function (nextStatus) {
+function applyDecision(nextStatus) {
   const pending = window.PortalState.pendingDecision;
   if (!pending) return;
-
-  const { moduleName, id } = pending;
-  if (!window.PortalAuth.canApprove(moduleName)) return;
-
-  const item = (window.PortalState.data[moduleName] || []).find((x) => x.id === id);
-  if (!item || window.PortalAuth.isLockedStatus(item.status)) return;
-
-  item.status = nextStatus;
-  item.remark = document.getElementById("decisionRemark").value.trim();
-
+  const item = (window.PortalState.data[pending.moduleName] || []).find((x) => x.id === pending.id);
+  if (item) {
+    item.status = nextStatus;
+    item.remark = document.getElementById("decisionRemark").value.trim();
+  }
   document.getElementById("decisionModal").hidden = true;
   window.PortalState.pendingDecision = null;
   window.PortalRender.renderAll();
-};
+}
 
 document.addEventListener("DOMContentLoaded", () => {
   document.querySelectorAll(".nav-tab").forEach((tab) => {
@@ -259,58 +195,53 @@ document.addEventListener("DOMContentLoaded", () => {
         p.hidden = !active;
       });
       const showFilter = ["leave", "ot", "time"].includes(view);
-      const filterToolbar = document.getElementById("filterToolbar");
-      const paginationBar = document.getElementById("paginationBar");
-      if (filterToolbar) filterToolbar.hidden = !showFilter;
-      if (paginationBar) paginationBar.hidden = !showFilter;
+      document.getElementById("filterToolbar").hidden = !showFilter;
+      document.getElementById("paginationBar").hidden = !showFilter;
       window.PortalRender.renderAll();
     });
   });
 
-  document.getElementById("btnResetFilter")?.addEventListener("click", () => {
-    ["searchName", "filterType", "filterStatus"].forEach((id) => {
-      const el = document.getElementById(id);
-      if (el) el.value = "";
-    });
+  document.getElementById("btnResetFilter").addEventListener("click", () => {
+    document.getElementById("searchName").value = "";
+    document.getElementById("filterType").value = "";
+    document.getElementById("filterStatus").value = "";
     window.PortalState.filters = { startDate: "", endDate: "", search: "", type: "", status: "" };
     window.PortalState.page = 1;
     window.PortalRender.renderAll();
   });
 
-  document.getElementById("btnSortOrder")?.addEventListener("click", () => {
+  document.getElementById("btnSortOrder").addEventListener("click", () => {
     window.PortalState.sortDesc = !window.PortalState.sortDesc;
-    const badge = document.querySelector("#btnSortOrder .badge-soft");
-    if (badge) badge.textContent = window.PortalState.sortDesc ? "ล่าสุดก่อน" : "เก่าสุดก่อน";
+    document.querySelector("#btnSortOrder .badge-soft").textContent = window.PortalState.sortDesc ? "ล่าสุดก่อน" : "เก่าสุดก่อน";
     window.PortalRender.renderAll();
   });
 
   ["searchName", "filterType", "filterStatus", "startDate", "endDate"].forEach((id) => {
-    document.getElementById(id)?.addEventListener("input", () => {
+    document.getElementById(id).addEventListener("input", () => {
       const f = window.PortalState.filters;
-      f.startDate = document.getElementById("startDate")?.value || "";
-      f.endDate = document.getElementById("endDate")?.value || "";
-      f.search = (document.getElementById("searchName")?.value || "").trim().toLowerCase();
-      f.type = document.getElementById("filterType")?.value || "";
-      f.status = document.getElementById("filterStatus")?.value || "";
+      f.startDate = document.getElementById("startDate").value;
+      f.endDate = document.getElementById("endDate").value;
+      f.search = document.getElementById("searchName").value.trim().toLowerCase();
+      f.type = document.getElementById("filterType").value;
+      f.status = document.getElementById("filterStatus").value;
       window.PortalState.page = 1;
       window.PortalRender.renderAll();
     });
   });
 
-  document.getElementById("paginationBar")?.addEventListener("click", (e) => {
+  document.getElementById("paginationBar").addEventListener("click", (e) => {
     const btn = e.target.closest("[data-page]");
     if (!btn) return;
     window.PortalState.page = Number(btn.dataset.page);
     window.PortalRender.renderAll();
   });
 
-  document.getElementById("closeDecisionModal")?.addEventListener("click", () => {
-    window.PortalState.pendingDecision = null;
+  document.getElementById("closeDecisionModal").addEventListener("click", () => {
     document.getElementById("decisionModal").hidden = true;
   });
-  document.getElementById("btnApproveItem")?.addEventListener("click", () => window.applyDecision("approved"));
-  document.getElementById("btnRejectItem")?.addEventListener("click", () => window.applyDecision("rejected"));
+  document.getElementById("btnApproveItem").addEventListener("click", () => applyDecision("approved"));
+  document.getElementById("btnRejectItem").addEventListener("click", () => applyDecision("rejected"));
 
-  document.getElementById("btnLoadData")?.addEventListener("click", () => window.PortalRender.renderAll());
+  document.getElementById("btnLoadData").addEventListener("click", () => window.PortalRender.renderAll());
   window.PortalRender.renderAll();
 });
