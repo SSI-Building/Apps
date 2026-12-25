@@ -236,36 +236,6 @@ document.addEventListener("DOMContentLoaded", () => {
     window.PortalRender.renderAll();
   });
 
-  const form = document.getElementById("employeeForm");
-  const position = document.getElementById("empPositionInput");
-  const chips = [...document.querySelectorAll(".chip")];
-  const markChips = () => chips.forEach((c) => c.setAttribute("aria-pressed", String(c.textContent === position.value)));
-  chips.forEach((c) => c.addEventListener("click", () => { position.value = c.textContent; markChips(); }));
-  position.addEventListener("input", markChips);
-  form.addEventListener("reset", () => setTimeout(markChips));
-
-  form.addEventListener("submit", (e) => {
-    e.preventDefault();
-    const val = (id) => document.getElementById(id).value.trim();
-    const code = val("empCodeInput");
-    const name = val("empNameInput");
-    if (!code || !name || !position.value.trim()) return alert("กรุณากรอกข้อมูลให้ครบ");
-    const list = window.PortalState.data.employees;
-    if (list.some((x) => x.code.toLowerCase() === code.toLowerCase())) return alert(`มีรหัสพนักงาน ${code} อยู่แล้ว`);
-    list.push({ code, name, position: position.value.trim(), startDate: val("empStartInput"), sl: Number(val("empSlInput")), bl: Number(val("empBlInput")) });
-    form.reset();
-    window.PortalRender.renderAll();
-  });
-
-  document.getElementById("tbody-employees").addEventListener("click", (e) => {
-    const btn = e.target.closest("[data-delete-emp]");
-    if (!btn) return;
-    const emp = window.PortalState.data.employees[Number(btn.dataset.deleteEmp)];
-    if (!confirm(`ลบ ${emp.name} ออกจากรายชื่อ?`)) return;
-    window.PortalState.data.employees.splice(Number(btn.dataset.deleteEmp), 1);
-    window.PortalRender.renderAll();
-  });
-
   document.getElementById("closeDecisionModal").addEventListener("click", () => {
     document.getElementById("decisionModal").hidden = true;
   });

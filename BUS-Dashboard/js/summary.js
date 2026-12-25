@@ -153,5 +153,6 @@
   $("closePerson").addEventListener("click", close);
   $("personModal").addEventListener("click", (e) => { if (e.target.id === "personModal") close(); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
+  window.reloadSummary = load;
   load();
 })();

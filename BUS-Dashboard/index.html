@@ -253,19 +253,25 @@
         </fieldset>
         <fieldset>
           <legend><i class="fas fa-calendar-days"></i> 3. สิทธิ์วันลาเริ่มต้น</legend>
-          <label>ลาป่วย (SL) - วัน<input type="number" id="empSlInput" value="30" min="0" required /></label>
-          <label>ลากิจ (BL) - วัน<input type="number" id="empBlInput" value="6" min="0" required /></label>
+          <label>ลาป่วย (SL) - วัน<input type="number" id="empSlInput" step="0.5" value="30" min="0" required /></label>
+          <label>ลากิจ (BL) - วัน<input type="number" id="empBlInput" step="0.5" value="6" min="0" required /></label>
           <p class="hint full"><i class="fas fa-circle-info"></i> พักร้อน (AL) ระบบคำนวณ 6 วันให้อัตโนมัติเมื่ออายุงานครบ 1 ปี</p>
         </fieldset>
         <button type="submit" class="btn-primary"><i class="fas fa-plus"></i> เพิ่มพนักงาน</button>
       </form>
 
-      <div class="table-card">
-        <div class="table-scroll-box">
-          <table class="portal-table">
-            <thead><tr><th>รหัสพนักงาน</th><th>ชื่อ-สกุล</th><th>ตำแหน่ง</th><th>วันเริ่มงาน</th><th>ลาป่วย</th><th>ลากิจ</th><th>พักร้อน</th><th>จัดการ</th></tr></thead>
-            <tbody id="tbody-employees"></tbody>
-          </table>
+      <div class="emp-list">
+        <div class="toolbar-card emp-list-head">
+          <strong>พนักงานในระบบ <span id="empCount">0</span> คน</strong>
+          <input type="search" id="empSearch" placeholder="ค้นหารหัส ชื่อ ตำแหน่ง..." aria-label="ค้นหาพนักงาน" />
+        </div>
+        <div class="table-card">
+          <div class="table-scroll-box">
+            <table class="portal-table">
+              <thead><tr><th>รหัสพนักงาน</th><th>ชื่อ-สกุล</th><th>ตำแหน่ง</th><th>วันเริ่มงาน</th><th>พักร้อน</th><th>ลาป่วย</th><th>ลากิจ</th><th>อายุงาน</th><th>จัดการ</th></tr></thead>
+              <tbody id="tbody-employees"></tbody>
+            </table>
+          </div>
         </div>
       </div>
     </section>
@@ -307,12 +313,37 @@
 
   <div id="printArea"></div>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <datalist id="positionList"><option value="Cleaning"><option value="คนสวน"><option value="พนักงานขับรถบรรทุกขยะ"><option value="พนักงานประจำรถขยะ"><option value="Building"><option value="ตัดหญ้าบนบ่อ"></datalist>
+  <div class="modal-backdrop" id="editModal" hidden>
+    <form class="modal-card" id="editForm">
+      <div class="modal-head"><h3>แก้ไขข้อมูลพนักงาน</h3><button type="button" class="icon-close" data-close="editModal" aria-label="ปิด"><i class="fas fa-xmark"></i></button></div>
+      <div class="edit-grid">
+        <label><span>รหัสพนักงาน *</span><input type="text" id="editCode" required /></label>
+        <label><span>วันเริ่มงาน *</span><input type="date" id="editStart" required /></label>
+        <label class="full"><span>ชื่อ - นามสกุล *</span><input type="text" id="editName" required /></label>
+        <label class="full"><span>ตำแหน่ง *</span><input type="text" id="editPosition" list="positionList" required /></label>
+        <label><span>ลาป่วย (วัน)</span><input type="number" id="editSl" min="0" step="0.5" /></label>
+        <label><span>ลากิจ (วัน)</span><input type="number" id="editBl" min="0" step="0.5" /></label>
+      </div>
+      <div class="modal-foot"><button type="button" class="btn-light-outline" data-close="editModal">ยกเลิก</button><button type="submit" class="btn-primary" id="saveEdit">บันทึกการแก้ไข</button></div>
+    </form>
+  </div>
+  <div class="modal-backdrop" id="deleteModal" hidden>
+    <div class="modal-card">
+      <div class="modal-head"><h3>ยืนยันการลบ</h3></div>
+      <p id="deleteText"></p>
+      <div class="modal-foot"><button type="button" class="btn-light-outline" data-close="deleteModal">ยกเลิก</button><button type="button" class="btn-danger" id="confirmDelete">ยืนยันลบ</button></div>
+    </div>
+  </div>
+  <div class="toast" id="toast" role="status"></div>
+
   <script src="js/font.js"></script>
   <script src="js/app.js"></script>
   <script src="js/leave.js"></script>
   <script src="js/ot.js"></script>
   <script src="js/time.js"></script>
   <script src="js/summary.js"></script>
+  <script src="js/employees.js"></script>
 <script>
     // ใส่ชื่อคอลัมน์ให้แต่ละช่อง เพื่อแสดงเป็นการ์ดบนมือถือ
     document.querySelectorAll(".portal-table").forEach((table) => {
