@@ -219,3 +219,15 @@ tr.clickable { cursor: pointer; }
 .toast { position: fixed; z-index: 300; right: 16px; bottom: 96px; max-width: calc(100% - 32px); padding: 13px 20px; border-radius: 14px; background: var(--ink); color: #fff; box-shadow: var(--shadow); border-left: 5px solid #22c55e; visibility: hidden; opacity: 0; }
 .toast.show { visibility: visible; opacity: 1; }
 .toast.error { border-left-color: #ef4444; }
+
+/* อนุมัติการลา */
+.approver-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-bottom: 10px; font-size: .84rem; color: var(--muted); }
+.approver-bar input, .approver-bar select { width: auto; }
+.steps { display: flex; justify-content: center; gap: 4px; margin-bottom: 6px; }
+.step { padding: 1px 7px; border-radius: 6px; font-size: .72rem; background: #eef0f8; color: var(--muted); }
+.step.done { background: #e2f8ef; color: #08754f; }
+.step.turn { background: #fff4e0; color: #a85b00; }
+.step.no { background: #ffe9ed; color: #c21f40; }
+.dup { color: #c21f40; }
+.swal2-container { z-index: 250 !important; }
+@media (max-width: 760px) { .portal-table td[colspan]::before { content: none; } }

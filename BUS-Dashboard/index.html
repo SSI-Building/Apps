@@ -112,6 +112,11 @@
 
     <!-- View 1: อนุมัติการลา -->
     <section class="view-panel active" id="view-leave" data-view="leave">
+      <div class="approver-bar">
+        <span>ผู้อนุมัติ (ชั่วคราว)</span>
+        <input type="text" id="approverName" placeholder="ชื่อ-สกุล" aria-label="ชื่อผู้อนุมัติ" />
+        <select id="approverRole" aria-label="ระดับ"><option value="">เลือกระดับ</option><option>N1</option><option>N2</option><option>N3</option><option>VIP</option></select>
+      </div>
       <div class="table-card">
         <div class="table-scroll-box">
           <table class="portal-table">
@@ -337,8 +342,10 @@
   </div>
   <div class="toast" id="toast" role="status"></div>
 
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
   <script src="js/font.js"></script>
   <script src="js/app.js"></script>
+  <script src="js/leave-print.js"></script>
   <script src="js/leave.js"></script>
   <script src="js/requests.js"></script>
   <script src="js/summary.js"></script>
