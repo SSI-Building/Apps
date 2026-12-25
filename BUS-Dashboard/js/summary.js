@@ -1,4 +1,4 @@
-// ตารางสรุปพนักงาน: ดึงข้อมูล 3 ระบบ + ค้นหา เรียงลำดับ และดูรายบุคคล
+// ตารางสรุปพนักงาน: ดึงข้อมูล 3 ระบบ + สลับดูวันลาที่ใช้ไป/คงเหลือ + ค้นหา เรียงลำดับ และดูรายบุคคล
 (() => {
   const $ = (id) => document.getElementById(id);
   const { esc, statusBadge } = window.PortalUtils;
@@ -9,7 +9,8 @@
     leave: "https://script.google.com/macros/s/AKfycbxe8-gbiYacq6o3jwkDkp3JfUeGaY7wJeMR_hESazJIMRxtyHiG-MdeN-XltsR988IlKw/exec"
   };
 
-  const view = { key: "code", asc: true, q: "" };
+  // leaveMode: 'used' = วันลาที่ใช้ไป, 'remain' = วันลาคงเหลือ
+  const view = { key: "code", asc: true, q: "", leaveMode: "used" };
   const keys = ["code", "name", "dept", "al", "sl", "bl", "otHours", "missed"];
   let rows = [];
   let loading = false;
@@ -44,61 +45,28 @@
     return "pending";
   };
 
-  const normLeaveType = (raw) => {
-    const t = String(raw || "").trim().toUpperCase();
-    if (t.startsWith("AL") || t.includes("พักร้อน")) return "AL";
-    if (t.startsWith("SL") || t.includes("ป่วย")) return "SL";
-    if (t.startsWith("BL") || t.includes("กิจ")) return "BL";
-    return t || "-";
+  // แปลงนาที -> วัน (480 นาที = 1 วัน) ถ้าน้อยกว่า 60 ให้ถือว่าเป็นหน่วยวันอยู่แล้ว
+  const minToDay = (v) => {
+    const n = Number(v) || 0;
+    return n >= 60 ? n / 480 : n;
   };
 
-  const toDays = (r) => {
-    if (r.days != null && r.days !== "") return Number(r.days) || 0;
-    const mins = Number(r.totalMinutes ?? r.minutes ?? r.mins ?? 0);
-    if (mins) return mins / 480;
-    return 0;
+  const fmtMinFull = (totalMin) => {
+    const mTotal = Number(totalMin) || 0;
+    if (mTotal <= 0) return "0 วัน";
+    const days = Math.floor(mTotal / 480);
+    const hrs = Math.floor((mTotal % 480) / 60);
+    const mins = Math.round(mTotal % 60);
+    const parts = [];
+    if (days > 0) parts.push(`${days} วัน`);
+    if (hrs > 0) parts.push(`${hrs} ชม.`);
+    if (mins > 0) parts.push(`${mins} นาที`);
+    return parts.join(" ") || "0 วัน";
   };
 
-  const mapLeaveRecord = (r) => {
-    if (Array.isArray(r)) {
-      const mins = Number(r[9]) || 0;
-      return {
-        id: String(r[19] || r[0] || ""),
-        empCode: String(r[0] || "").trim(),
-        name: String(r[1] || "-").trim(),
-        dept: String(r[3] || "BUS").trim(),
-        type: normLeaveType(r[4]),
-        days: mins > 0 ? mins / 480 : Number(r[8]) || 0,
-        date: toBkkIso(r[5]),
-        status: normStatus(r[10])
-      };
-    }
-    return {
-      id: String(r.requestId || r.uuid || r.id || ""),
-      empCode: String(r.empId || r.empCode || r.code || r.employeeCode || "").trim(),
-      name: String(r.name || r.fullName || r.empName || "-").trim(),
-      dept: String(r.department || r.dept || r.position || "BUS").trim(),
-      type: normLeaveType(r.leaveType || r.type || r.leave_type),
-      days: toDays(r),
-      date: toBkkIso(r.date || r.startDate || r.createdAt),
-      status: normStatus(r.status)
-    };
-  };
-
-  const mapLeaveBalance = (r) => {
-    const code = String(r.empId || r.empCode || r.code || "").trim();
-    const toDayVal = (v) => {
-      const n = Number(v) || 0;
-      return n >= 60 ? n / 480 : n; // รองรับทั้งหน่วยนาที (เช่น 480) และหน่วยวัน
-    };
-    return {
-      code,
-      name: String(r.name || r.fullName || "-").trim(),
-      dept: String(r.position || r.department || r.dept || "-").trim(),
-      al: toDayVal(r.al ?? r.AL),
-      sl: toDayVal(r.sl ?? r.SL),
-      bl: toDayVal(r.bl ?? r.BL)
-    };
+  const fmtNum = (n, dec = 1) => {
+    const num = Number(n) || 0;
+    return dec === 0 ? String(Math.round(num)) : num.toFixed(dec).replace(/\.0$/, "");
   };
 
   const mapOt = (r) => {
@@ -125,15 +93,45 @@
     status: normStatus(r.status)
   });
 
-  const fmtNum = (n, dec = 1) => {
-    const num = Number(n) || 0;
-    return dec === 0 ? String(Math.round(num)) : num.toFixed(dec).replace(/\.0$/, "");
+  // แทรกปุ่มสลับโหมด ใช้ไป / คงเหลือ ใน .sum-bar อัตโนมัติ (ไม่ต้องแก้ index.html)
+  const injectModeSwitcher = () => {
+    if ($("sumModeToggle")) return;
+    const sumBar = document.querySelector("#view-summary .sum-bar");
+    if (!sumBar) return;
+
+    const wrap = document.createElement("div");
+    wrap.id = "sumModeToggle";
+    wrap.style.cssText = "display:inline-flex; gap:4px; padding:4px; background:#f3f5fd; border-radius:12px; border:1px solid #e3e7f4;";
+    wrap.innerHTML = `
+      <button type="button" data-mode="used" style="padding:7px 14px; border-radius:9px; font-size:0.86rem; font-weight:600; background:var(--brand, #4350e6); color:#fff; border:0;">ใช้ไป</button>
+      <button type="button" data-mode="remain" style="padding:7px 14px; border-radius:9px; font-size:0.86rem; font-weight:600; background:transparent; color:#66708f; border:0;">คงเหลือ</button>
+    `;
+
+    sumBar.prepend(wrap);
+
+    wrap.addEventListener("click", (e) => {
+      const btn = e.target.closest("button[data-mode]");
+      if (!btn) return;
+      view.leaveMode = btn.dataset.mode;
+      wrap.querySelectorAll("button[data-mode]").forEach((b) => {
+        const active = b.dataset.mode === view.leaveMode;
+        b.style.background = active ? (view.leaveMode === "remain" ? "#0f9f6e" : "var(--brand, #4350e6)") : "transparent";
+        b.style.color = active ? "#fff" : "#66708f";
+      });
+      renderSummaryView();
+    });
   };
 
   const collect = () => {
-    const { employees = [], leave = [], leaveBalance = [], ot = [], time = [] } = window.PortalState.data;
-    const map = new Map();
+    const {
+      employees = [],
+      leaveSummary = [],
+      leaveBalance = [],
+      ot = [],
+      time = []
+    } = window.PortalState.data;
 
+    const map = new Map();
     const get = (code, r = {}) => {
       const k = String(code || r.name || "").trim();
       if (!k) return null;
@@ -142,9 +140,13 @@
           code: String(code || "-"),
           name: r.name || "-",
           dept: r.position || r.dept || "-",
-          al: 0,
-          sl: 0,
-          bl: 0,
+          // ยอดที่ใช้ไป
+          usedAl: 0, usedSl: 0, usedBl: 0,
+          usedAlMin: 0, usedSlMin: 0, usedBlMin: 0,
+          // ยอดคงเหลือ
+          remAl: 0, remSl: 0, remBl: 0,
+          remAlMin: 0, remSlMin: 0, remBlMin: 0,
+          // OT & ลืมเวลา
           otHours: 0,
           missed: 0
         });
@@ -160,23 +162,29 @@
 
     employees.forEach((e) => get(e.code, e));
 
-    // ถ้ามีข้อมูลประวัติการลา (records) ให้รวมตามประเภท AL/SL/BL; ถ้าไม่มีให้ใช้ยอดจาก balance
-    if (leave.length) {
-      leave.forEach((r) => {
-        const row = get(r.empCode, r);
-        if (!row) return;
-        const t = normLeaveType(r.type).toLowerCase();
-        if (["al", "sl", "bl"].includes(t)) row[t] += Number(r.days || 0);
-      });
-    } else if (leaveBalance.length) {
-      leaveBalance.forEach((b) => {
-        const row = get(b.code, b);
-        if (!row) return;
-        row.al += Number(b.al || 0);
-        row.sl += Number(b.sl || 0);
-        row.bl += Number(b.bl || 0);
-      });
-    }
+    // ยอดลาที่ใช้ไป (จาก records)
+    leaveSummary.forEach((s) => {
+      const row = get(s.code, s);
+      if (!row) return;
+      row.usedAlMin = Number(s.alMin) || 0;
+      row.usedSlMin = Number(s.slMin) || 0;
+      row.usedBlMin = Number(s.blMin) || 0;
+      row.usedAl = Number(s.al) || 0;
+      row.usedSl = Number(s.sl) || 0;
+      row.usedBl = Number(s.bl) || 0;
+    });
+
+    // ยอดลาคงเหลือ (จาก balance)
+    leaveBalance.forEach((b) => {
+      const row = get(b.code, b);
+      if (!row) return;
+      row.remAlMin = Number(b.alMin) || 0;
+      row.remSlMin = Number(b.slMin) || 0;
+      row.remBlMin = Number(b.blMin) || 0;
+      row.remAl = Number(b.al) || 0;
+      row.remSl = Number(b.sl) || 0;
+      row.remBl = Number(b.bl) || 0;
+    });
 
     ot.forEach((r) => {
       const row = get(r.empCode, r);
@@ -188,7 +196,16 @@
       if (row) row.missed += 1;
     });
 
-    return [...map.values()];
+    // คืนค่ารวม al/sl/bl ตามโหมดที่เลือกอยู่เพื่อให้การ sort ทำงานตรงโหมด
+    return [...map.values()].map((r) => ({
+      ...r,
+      al: view.leaveMode === "remain" ? r.remAl : r.usedAl,
+      sl: view.leaveMode === "remain" ? r.remSl : r.usedSl,
+      bl: view.leaveMode === "remain" ? r.remBl : r.usedBl,
+      alMin: view.leaveMode === "remain" ? r.remAlMin : r.usedAlMin,
+      slMin: view.leaveMode === "remain" ? r.remSlMin : r.usedSlMin,
+      blMin: view.leaveMode === "remain" ? r.remBlMin : r.usedBlMin
+    }));
   };
 
   const draw = () => {
@@ -201,22 +218,35 @@
         return view.asc ? d : -d;
       });
 
+    const isRemain = view.leaveMode === "remain";
+    const badgeColor = isRemain ? "background:#e2f8ef; color:#08754f;" : "background:#fff4e0; color:#a85b00;";
+    const fmtCell = (minVal, dayVal) => {
+      const text = minVal > 0 ? fmtMinFull(minVal) : `${fmtNum(dayVal)} วัน`;
+      return `<span style="display:inline-block; padding:3px 9px; border-radius:99px; font-size:.82rem; font-weight:600; ${badgeColor}">${esc(text)}</span>`;
+    };
+
     $("tbody-summary").innerHTML = list.length
       ? list.map((r) => `
           <tr class="clickable" data-code="${esc(r.code)}">
             <td>${esc(r.code)}</td>
             <td><button type="button" class="name-link">${esc(r.name)}</button></td>
             <td>${esc(r.dept)}</td>
-            <td>${fmtNum(r.al)} วัน</td>
-            <td>${fmtNum(r.sl)} วัน</td>
-            <td>${fmtNum(r.bl)} วัน</td>
+            <td>${fmtCell(r.alMin, r.al)}</td>
+            <td>${fmtCell(r.slMin, r.sl)}</td>
+            <td>${fmtCell(r.blMin, r.bl)}</td>
             <td>${fmtNum(r.otHours)}</td>
             <td>${r.missed}</td>
           </tr>
         `).join("")
       : `<tr><td colspan="8">ไม่พบพนักงาน</td></tr>`;
 
-    document.querySelectorAll("#view-summary th").forEach((th, i) => {
+    // อัปเดตหัวตารางให้บอกชัดเจนว่ากำลังดู "ใช้ไป" หรือ "คงเหลือ"
+    const ths = document.querySelectorAll("#view-summary th");
+    if (ths[3]) ths[3].textContent = isRemain ? "พักร้อนคงเหลือ (AL)" : "พักร้อนที่ใช้ (AL)";
+    if (ths[4]) ths[4].textContent = isRemain ? "ป่วยคงเหลือ (SL)" : "ป่วยที่ใช้ (SL)";
+    if (ths[5]) ths[5].textContent = isRemain ? "กิจคงเหลือ (BL)" : "กิจที่ใช้ (BL)";
+
+    ths.forEach((th, i) => {
       th.setAttribute("aria-sort", keys[i] === view.key ? (view.asc ? "ascending" : "descending") : "none");
     });
     if ($("sumSort")) $("sumSort").value = view.key;
@@ -224,12 +254,19 @@
   };
 
   const renderSummaryView = () => {
+    injectModeSwitcher();
     rows = collect();
     const sum = (fn) => rows.reduce((s, r) => s + fn(r), 0);
     $("kpiEmployees").textContent = rows.length;
     $("kpiLeaveHours").textContent = fmtNum(sum((r) => (r.al + r.sl + r.bl) * 8));
     $("kpiOtHours").textContent = fmtNum(sum((r) => r.otHours));
     $("kpiMissedCount").textContent = sum((r) => r.missed);
+
+    const kpiLabel = document.querySelector("#kpiLeaveHours")?.previousElementSibling;
+    if (kpiLabel) {
+      kpiLabel.textContent = view.leaveMode === "remain" ? "วันลาคงเหลือรวม (ชม.)" : "วันลาที่ใช้ไปรวม (ชม.)";
+    }
+
     draw();
   };
 
@@ -240,14 +277,8 @@
     loading = true;
     if (showOverlay) window.PortalUtils.setLoading(true, "กำลังโหลดข้อมูลสรุป...");
 
-    const startDate = $("startDate")?.value || "";
-    const endDate = $("endDate")?.value || "";
-    const leaveQs = new URLSearchParams({ action: "read", _t: String(Date.now()) });
-    if (startDate) leaveQs.set("startDate", startDate);
-    if (endDate) leaveQs.set("endDate", endDate);
-
     const [leaveRes, otRes, timeRes] = await Promise.allSettled([
-      fetch(`${API.leave}?${leaveQs.toString()}`, { cache: "no-store" }).then((r) => r.json()),
+      fetch(`${API.leave}?_t=${Date.now()}`, { cache: "no-store" }).then((r) => r.json()),
       fetch(`${API.ot}?all=1&_t=${Date.now()}`, { cache: "no-store" }).then((r) => r.json()),
       fetch(`${API.time}?all=1&_t=${Date.now()}`, { cache: "no-store" }).then((r) => r.json())
     ]);
@@ -255,10 +286,23 @@
     const d = window.PortalState.data;
     if (leaveRes.status === "fulfilled") {
       const payload = leaveRes.value;
-      const recordsRaw = listFrom(payload, ["records", "leaveRecords", "history"]);
-      const balanceRaw = Array.isArray(payload?.balance) ? payload.balance : [];
-      d.leave = recordsRaw.map(mapLeaveRecord).filter((x) => x.empCode);
-      d.leaveBalance = balanceRaw.map(mapLeaveBalance).filter((x) => x.code);
+      const usedList = Array.isArray(payload?.records) ? payload.records : [];
+      const balList = Array.isArray(payload?.balance) ? payload.balance : [];
+
+      const mapRow = (r) => ({
+        code: String(r.empId || r.empCode || r.code || "").trim(),
+        name: String(r.name || "-").trim(),
+        dept: String(r.position || r.dept || "-").trim(),
+        alMin: Number(r.al) || 0,
+        slMin: Number(r.sl) || 0,
+        blMin: Number(r.bl) || 0,
+        al: minToDay(r.al),
+        sl: minToDay(r.sl),
+        bl: minToDay(r.bl)
+      });
+
+      d.leaveSummary = usedList.map(mapRow).filter((x) => x.code);
+      d.leaveBalance = balList.map(mapRow).filter((x) => x.code);
     }
     if (otRes.status === "fulfilled") {
       d.ot = listFrom(otRes.value, ["ot", "records"]).map(mapOt).filter((x) => x.empCode);
@@ -286,7 +330,7 @@
   const showPerson = (code) => {
     const p = rows.find((r) => r.code === code);
     if (!p) return;
-    const { leave = [], ot = [], time = [] } = window.PortalState.data;
+    const { ot = [], time = [] } = window.PortalState.data;
 
     const block = (title, all, text) => {
       const mine = all
@@ -302,13 +346,12 @@
     $("personSub").textContent = `${p.code} · ${p.dept}`;
     $("personBody").innerHTML =
       `<div class="person-stats">${[
-        ["ลาพักร้อน", fmtNum(p.al)],
-        ["ลาป่วย", fmtNum(p.sl)],
-        ["ลากิจ", fmtNum(p.bl)],
+        ["พักร้อน (ใช้/เหลือ)", `${fmtNum(p.usedAl)}/${fmtNum(p.remAl)}`],
+        ["ป่วย (ใช้/เหลือ)", `${fmtNum(p.usedSl)}/${fmtNum(p.remSl)}`],
+        ["กิจ (ใช้/เหลือ)", `${fmtNum(p.usedBl)}/${fmtNum(p.remBl)}`],
         ["OT (ชม.)", fmtNum(p.otHours)],
         ["ลืมเวลา", p.missed]
-      ].map(([k, v]) => `<div><span>${k}</span><strong>${v}</strong></div>`).join("")}</div>` +
-      block("ประวัติการลา", leave, (r) => `${r.type} ${fmtNum(r.days)} วัน`) +
+      ].map(([k, v]) => `<div><span>${k}</span><strong style="font-size:1.1rem">${v}</strong></div>`).join("")}</div>` +
       block("ประวัติ OT", ot, (r) => `${fmtNum(r.hours)} ชม.`) +
       block("ลืมบันทึกเวลา", time, (r) => `${r.type || "-"} ${r.time || ""}`);
 
@@ -346,8 +389,8 @@
   });
 
   document.querySelector('.nav-tab[data-view="summary"]')?.addEventListener("click", () => {
-    const { leave, leaveBalance, ot, time } = window.PortalState.data;
-    if (!leave?.length && !leaveBalance?.length && !ot?.length && !time?.length) {
+    const { leaveSummary, leaveBalance, ot, time } = window.PortalState.data;
+    if (!leaveSummary?.length && !leaveBalance?.length && !ot?.length && !time?.length) {
       window.loadSummarySources({ showOverlay: false });
     } else {
       renderSummaryView();
