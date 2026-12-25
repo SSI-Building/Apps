@@ -22,7 +22,7 @@ window.PortalState = {
   activeView: "leave",
   sortDesc: true,
   page: 1,
-  currentUser: null, // ตั้งค่าจาก line-auth.js เช่น { code, name, role: "N1" | "N2" }
+  currentUser: null,
   filters: {
     startDate: "",
     endDate: "",
@@ -41,21 +41,28 @@ window.PortalState = {
   pendingDecision: null
 };
 
-window.PortalAuth = {
-  getRole() {
-    const u = window.PortalState.currentUser || window.CurrentUser || window.PortalUser || {};
-    return String(u.role || u.level || u.rank || "").trim().toUpperCase();
-  },
-  canApprove(moduleName) {
+(function initPortalAuthHelpers() {
+  const existing = window.PortalAuth || {};
+  existing.getRole = existing.getRole || function () {
+    const u = existing.user || window.PortalState.currentUser || window.CurrentUser || window.PortalUser || {};
+    const raw = String(u.role || u.level || u.rank || "").toUpperCase();
+    const match = raw.match(/\b(N\d+)\b/);
+    return match ? match[1] : raw.trim();
+  };
+  existing.canApprove = existing.canApprove || function (moduleName) {
     const required = window.PortalConfig.approverRoleByModule[moduleName];
-    if (!required) return true; // แท็บอื่น (เช่น leave) ยังไม่ล็อกตาม N1/N2
-    return this.getRole() === String(required).toUpperCase();
-  },
-  isLockedStatus(status) {
+    if (!required) return true;
+    return existing.getRole() === String(required).toUpperCase();
+  };
+  existing.isLockedStatus = existing.isLockedStatus || function (status) {
     const s = String(status || "pending").trim().toLowerCase();
     return s !== "pending" && s !== "รออนุมัติ";
+  };
+  if (!existing.ready) {
+    existing.ready = Promise.resolve();
   }
-};
+  window.PortalAuth = existing;
+})();
 
 window.PortalUtils = {
   esc(v) {
@@ -94,16 +101,21 @@ window.PortalRender = {
 
   updateCounts() {
     const d = window.PortalState.data;
-    document.getElementById("count-leave").textContent = d.leave.filter((x) => x.status === "pending").length;
-    document.getElementById("count-ot").textContent = d.ot.filter((x) => x.status === "pending").length;
-    document.getElementById("count-time").textContent = d.time.filter((x) => x.status === "pending").length;
+    const setText = (id, val) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = val;
+    };
+    setText("count-leave", d.leave.filter((x) => x.status === "pending").length);
+    setText("count-ot", d.ot.filter((x) => x.status === "pending").length);
+    setText("count-time", d.time.filter((x) => x.status === "pending").length);
   },
 
   renderTypeOptions() {
     const select = document.getElementById("filterType");
+    if (!select) return;
     const view = window.PortalState.activeView;
     const prev = select.value;
-    let options = ['<option value="">ทั้งหมด</option>'];
+    const options = ['<option value="">ทั้งหมด</option>'];
     if (view === "leave") {
       options.push('<option value="AL">ลาพักร้อน (AL)</option>', '<option value="SL">ลาป่วย (SL)</option>', '<option value="BL">ลากิจ (BL)</option>');
     } else if (view === "time") {
@@ -139,12 +151,17 @@ window.PortalRender = {
     });
 
     const rows = [...map.values()];
-    document.getElementById("kpiEmployees").textContent = rows.length;
-    document.getElementById("kpiLeaveHours").textContent = rows.reduce((s, x) => s + (x.al + x.sl + x.bl) * 8, 0);
-    document.getElementById("kpiOtHours").textContent = rows.reduce((s, x) => s + x.otHours, 0).toFixed(1);
-    document.getElementById("kpiMissedCount").textContent = rows.reduce((s, x) => s + x.missed, 0);
+    const setText = (id, val) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = val;
+    };
+    setText("kpiEmployees", rows.length);
+    setText("kpiLeaveHours", rows.reduce((s, x) => s + (x.al + x.sl + x.bl) * 8, 0));
+    setText("kpiOtHours", rows.reduce((s, x) => s + x.otHours, 0).toFixed(1));
+    setText("kpiMissedCount", rows.reduce((s, x) => s + x.missed, 0));
 
     const tbody = document.getElementById("tbody-summary");
+    if (!tbody) return;
     const { esc } = window.PortalUtils;
     tbody.innerHTML = rows.length
       ? rows.map((r) => `<tr><td>${esc(r.code)}</td><td>${esc(r.name)}</td><td>${esc(r.dept)}</td><td>${r.al} วัน</td><td>${r.sl} วัน</td><td>${r.bl} วัน</td><td>${r.otHours.toFixed(1)}</td><td>${r.missed}</td></tr>`).join("")
@@ -153,6 +170,7 @@ window.PortalRender = {
 
   renderEmployeesView() {
     const tbody = document.getElementById("tbody-employees");
+    if (!tbody) return;
     const { esc } = window.PortalUtils;
     const list = window.PortalState.data.employees;
     tbody.innerHTML = list.length
@@ -162,6 +180,7 @@ window.PortalRender = {
 
   renderPagination(totalItems) {
     const wrap = document.getElementById("paginationBar");
+    if (!wrap) return;
     const totalPages = Math.max(1, Math.ceil(totalItems / window.PortalConfig.pageSize));
     if (totalItems === 0) { wrap.innerHTML = ""; return; }
     let html = "";
@@ -172,7 +191,6 @@ window.PortalRender = {
   }
 };
 
-// พักร้อน 6 วัน เมื่ออายุงานครบ 1 ปี
 function annualLeave(startDate) {
   if (!startDate) return "-";
   const due = new Date(startDate + "T00:00");
@@ -180,7 +198,7 @@ function annualLeave(startDate) {
   return due <= new Date() ? 6 : 0;
 }
 
-window.openDecisionModal = function(moduleName, id) {
+window.openDecisionModal = function (moduleName, id) {
   const item = (window.PortalState.data[moduleName] || []).find((x) => x.id === id);
   if (!item) return;
 
@@ -210,7 +228,7 @@ window.openDecisionModal = function(moduleName, id) {
   document.getElementById("decisionModal").hidden = false;
 };
 
-function applyDecision(nextStatus) {
+window.applyDecision = function (nextStatus) {
   const pending = window.PortalState.pendingDecision;
   if (!pending) return;
 
@@ -226,7 +244,7 @@ function applyDecision(nextStatus) {
   document.getElementById("decisionModal").hidden = true;
   window.PortalState.pendingDecision = null;
   window.PortalRender.renderAll();
-}
+};
 
 document.addEventListener("DOMContentLoaded", () => {
   document.querySelectorAll(".nav-tab").forEach((tab) => {
@@ -241,54 +259,58 @@ document.addEventListener("DOMContentLoaded", () => {
         p.hidden = !active;
       });
       const showFilter = ["leave", "ot", "time"].includes(view);
-      document.getElementById("filterToolbar").hidden = !showFilter;
-      document.getElementById("paginationBar").hidden = !showFilter;
+      const filterToolbar = document.getElementById("filterToolbar");
+      const paginationBar = document.getElementById("paginationBar");
+      if (filterToolbar) filterToolbar.hidden = !showFilter;
+      if (paginationBar) paginationBar.hidden = !showFilter;
       window.PortalRender.renderAll();
     });
   });
 
-  document.getElementById("btnResetFilter").addEventListener("click", () => {
-    document.getElementById("searchName").value = "";
-    document.getElementById("filterType").value = "";
-    document.getElementById("filterStatus").value = "";
+  document.getElementById("btnResetFilter")?.addEventListener("click", () => {
+    ["searchName", "filterType", "filterStatus"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.value = "";
+    });
     window.PortalState.filters = { startDate: "", endDate: "", search: "", type: "", status: "" };
     window.PortalState.page = 1;
     window.PortalRender.renderAll();
   });
 
-  document.getElementById("btnSortOrder").addEventListener("click", () => {
+  document.getElementById("btnSortOrder")?.addEventListener("click", () => {
     window.PortalState.sortDesc = !window.PortalState.sortDesc;
-    document.querySelector("#btnSortOrder .badge-soft").textContent = window.PortalState.sortDesc ? "ล่าสุดก่อน" : "เก่าสุดก่อน";
+    const badge = document.querySelector("#btnSortOrder .badge-soft");
+    if (badge) badge.textContent = window.PortalState.sortDesc ? "ล่าสุดก่อน" : "เก่าสุดก่อน";
     window.PortalRender.renderAll();
   });
 
   ["searchName", "filterType", "filterStatus", "startDate", "endDate"].forEach((id) => {
-    document.getElementById(id).addEventListener("input", () => {
+    document.getElementById(id)?.addEventListener("input", () => {
       const f = window.PortalState.filters;
-      f.startDate = document.getElementById("startDate").value;
-      f.endDate = document.getElementById("endDate").value;
-      f.search = document.getElementById("searchName").value.trim().toLowerCase();
-      f.type = document.getElementById("filterType").value;
-      f.status = document.getElementById("filterStatus").value;
+      f.startDate = document.getElementById("startDate")?.value || "";
+      f.endDate = document.getElementById("endDate")?.value || "";
+      f.search = (document.getElementById("searchName")?.value || "").trim().toLowerCase();
+      f.type = document.getElementById("filterType")?.value || "";
+      f.status = document.getElementById("filterStatus")?.value || "";
       window.PortalState.page = 1;
       window.PortalRender.renderAll();
     });
   });
 
-  document.getElementById("paginationBar").addEventListener("click", (e) => {
+  document.getElementById("paginationBar")?.addEventListener("click", (e) => {
     const btn = e.target.closest("[data-page]");
     if (!btn) return;
     window.PortalState.page = Number(btn.dataset.page);
     window.PortalRender.renderAll();
   });
 
-  document.getElementById("closeDecisionModal").addEventListener("click", () => {
+  document.getElementById("closeDecisionModal")?.addEventListener("click", () => {
     window.PortalState.pendingDecision = null;
     document.getElementById("decisionModal").hidden = true;
   });
-  document.getElementById("btnApproveItem").addEventListener("click", () => applyDecision("approved"));
-  document.getElementById("btnRejectItem").addEventListener("click", () => applyDecision("rejected"));
+  document.getElementById("btnApproveItem")?.addEventListener("click", () => window.applyDecision("approved"));
+  document.getElementById("btnRejectItem")?.addEventListener("click", () => window.applyDecision("rejected"));
 
-  document.getElementById("btnLoadData").addEventListener("click", () => window.PortalRender.renderAll());
+  document.getElementById("btnLoadData")?.addEventListener("click", () => window.PortalRender.renderAll());
   window.PortalRender.renderAll();
 });
