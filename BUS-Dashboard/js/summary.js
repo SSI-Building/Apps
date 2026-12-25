@@ -14,9 +14,9 @@
   let rows = [];
   let loading = false;
 
-  const listFrom = (payload) => {
+  const listFrom = (payload, preferKeys = []) => {
     if (Array.isArray(payload)) return payload;
-    for (const k of ["data", "rows", "records", "items"]) {
+    for (const k of [...preferKeys, "data", "rows", "records", "items", "balance"]) {
       if (Array.isArray(payload?.[k])) return payload[k];
     }
     return [];
@@ -52,7 +52,14 @@
     return t || "-";
   };
 
-  const mapLeave = (r) => {
+  const toDays = (r) => {
+    if (r.days != null && r.days !== "") return Number(r.days) || 0;
+    const mins = Number(r.totalMinutes ?? r.minutes ?? r.mins ?? 0);
+    if (mins) return mins / 480;
+    return 0;
+  };
+
+  const mapLeaveRecord = (r) => {
     if (Array.isArray(r)) {
       const mins = Number(r[9]) || 0;
       return {
@@ -66,16 +73,31 @@
         status: normStatus(r[10])
       };
     }
-    const mins = Number(r.totalMinutes || r.minutes || 0);
     return {
       id: String(r.requestId || r.uuid || r.id || ""),
-      empCode: String(r.empId || r.empCode || r.code || "").trim(),
-      name: String(r.name || r.fullName || "-").trim(),
-      dept: String(r.department || r.dept || "BUS").trim(),
-      type: normLeaveType(r.leaveType || r.type),
-      days: r.days != null ? Number(r.days) : mins > 0 ? mins / 480 : 0,
-      date: toBkkIso(r.date || r.startDate),
+      empCode: String(r.empId || r.empCode || r.code || r.employeeCode || "").trim(),
+      name: String(r.name || r.fullName || r.empName || "-").trim(),
+      dept: String(r.department || r.dept || r.position || "BUS").trim(),
+      type: normLeaveType(r.leaveType || r.type || r.leave_type),
+      days: toDays(r),
+      date: toBkkIso(r.date || r.startDate || r.createdAt),
       status: normStatus(r.status)
+    };
+  };
+
+  const mapLeaveBalance = (r) => {
+    const code = String(r.empId || r.empCode || r.code || "").trim();
+    const toDayVal = (v) => {
+      const n = Number(v) || 0;
+      return n >= 60 ? n / 480 : n; // รองรับทั้งหน่วยนาที (เช่น 480) และหน่วยวัน
+    };
+    return {
+      code,
+      name: String(r.name || r.fullName || "-").trim(),
+      dept: String(r.position || r.department || r.dept || "-").trim(),
+      al: toDayVal(r.al ?? r.AL),
+      sl: toDayVal(r.sl ?? r.SL),
+      bl: toDayVal(r.bl ?? r.BL)
     };
   };
 
@@ -109,8 +131,9 @@
   };
 
   const collect = () => {
-    const { employees = [], leave = [], ot = [], time = [] } = window.PortalState.data;
+    const { employees = [], leave = [], leaveBalance = [], ot = [], time = [] } = window.PortalState.data;
     const map = new Map();
+
     const get = (code, r = {}) => {
       const k = String(code || r.name || "").trim();
       if (!k) return null;
@@ -125,25 +148,46 @@
           otHours: 0,
           missed: 0
         });
+      } else {
+        const cur = map.get(k);
+        if (cur.name === "-" && r.name) cur.name = r.name;
+        if ((cur.dept === "-" || cur.dept === "BUS") && (r.position || r.dept)) {
+          cur.dept = r.position || r.dept;
+        }
       }
       return map.get(k);
     };
 
     employees.forEach((e) => get(e.code, e));
-    leave.forEach((r) => {
-      const row = get(r.empCode, r);
-      if (!row) return;
-      const t = normLeaveType(r.type).toLowerCase();
-      if (["al", "sl", "bl"].includes(t)) row[t] += Number(r.days || 0);
-    });
+
+    // ถ้ามีข้อมูลประวัติการลา (records) ให้รวมตามประเภท AL/SL/BL; ถ้าไม่มีให้ใช้ยอดจาก balance
+    if (leave.length) {
+      leave.forEach((r) => {
+        const row = get(r.empCode, r);
+        if (!row) return;
+        const t = normLeaveType(r.type).toLowerCase();
+        if (["al", "sl", "bl"].includes(t)) row[t] += Number(r.days || 0);
+      });
+    } else if (leaveBalance.length) {
+      leaveBalance.forEach((b) => {
+        const row = get(b.code, b);
+        if (!row) return;
+        row.al += Number(b.al || 0);
+        row.sl += Number(b.sl || 0);
+        row.bl += Number(b.bl || 0);
+      });
+    }
+
     ot.forEach((r) => {
       const row = get(r.empCode, r);
       if (row) row.otHours += Number(r.hours || 0);
     });
+
     time.forEach((r) => {
       const row = get(r.empCode, r);
       if (row) row.missed += 1;
     });
+
     return [...map.values()];
   };
 
@@ -209,9 +253,19 @@
     ]);
 
     const d = window.PortalState.data;
-    if (leaveRes.status === "fulfilled") d.leave = listFrom(leaveRes.value).map(mapLeave);
-    if (otRes.status === "fulfilled") d.ot = listFrom(otRes.value).map(mapOt);
-    if (timeRes.status === "fulfilled") d.time = listFrom(timeRes.value).map(mapTime);
+    if (leaveRes.status === "fulfilled") {
+      const payload = leaveRes.value;
+      const recordsRaw = listFrom(payload, ["records", "leaveRecords", "history"]);
+      const balanceRaw = Array.isArray(payload?.balance) ? payload.balance : [];
+      d.leave = recordsRaw.map(mapLeaveRecord).filter((x) => x.empCode);
+      d.leaveBalance = balanceRaw.map(mapLeaveBalance).filter((x) => x.code);
+    }
+    if (otRes.status === "fulfilled") {
+      d.ot = listFrom(otRes.value, ["ot", "records"]).map(mapOt).filter((x) => x.empCode);
+    }
+    if (timeRes.status === "fulfilled") {
+      d.time = listFrom(timeRes.value, ["time", "records"]).map(mapTime).filter((x) => x.empCode);
+    }
 
     window.PortalRender.updateCounts();
     renderSummaryView();
@@ -232,17 +286,16 @@
   const showPerson = (code) => {
     const p = rows.find((r) => r.code === code);
     if (!p) return;
-    const { leave, ot, time } = window.PortalState.data;
-
-    const section = (title, list, text) => `<h4>${title}</h4>` + (list.length
-      ? `<ul class="history">${list.map((r) => `<li><span>${esc(r.date || "-")} · ${esc(text(r))}</span>${statusBadge(r.status)}</li>`).join("")}</ul>`
-      : "");
+    const { leave = [], ot = [], time = [] } = window.PortalState.data;
 
     const block = (title, all, text) => {
       const mine = all
         .filter((r) => r.empCode === code)
         .sort((a, b) => String(b.date).localeCompare(String(a.date)));
-      return section(title, mine, text) + (mine.length ? "" : `<p class="none">ไม่มีรายการ</p>`);
+      if (!mine.length) return `<h4>${title}</h4><p class="none">ไม่มีรายการ</p>`;
+      return `<h4>${title}</h4><ul class="history">${mine
+        .map((r) => `<li><span>${esc(r.date || "-")} · ${esc(text(r))}</span>${statusBadge(r.status)}</li>`)
+        .join("")}</ul>`;
     };
 
     $("personName").textContent = p.name;
@@ -263,9 +316,9 @@
     $("closePerson").focus();
   };
 
-  $("sumSearch").addEventListener("input", (e) => { view.q = e.target.value.trim().toLowerCase(); draw(); });
-  $("sumSort").addEventListener("change", (e) => { view.key = e.target.value; draw(); });
-  $("sumDir").addEventListener("click", () => { view.asc = !view.asc; draw(); });
+  $("sumSearch")?.addEventListener("input", (e) => { view.q = e.target.value.trim().toLowerCase(); draw(); });
+  $("sumSort")?.addEventListener("change", (e) => { view.key = e.target.value; draw(); });
+  $("sumDir")?.addEventListener("click", () => { view.asc = !view.asc; draw(); });
 
   document.querySelectorAll("#view-summary th").forEach((th, i) => {
     th.tabIndex = 0;
@@ -278,14 +331,14 @@
     th.addEventListener("keydown", (e) => { if (e.key === "Enter") pick(); });
   });
 
-  $("tbody-summary").addEventListener("click", (e) => {
+  $("tbody-summary")?.addEventListener("click", (e) => {
     const tr = e.target.closest("tr[data-code]");
     if (tr) showPerson(tr.dataset.code);
   });
 
   const close = () => { $("personModal").hidden = true; };
-  $("closePerson").addEventListener("click", close);
-  $("personModal").addEventListener("click", (e) => { if (e.target.id === "personModal") close(); });
+  $("closePerson")?.addEventListener("click", close);
+  $("personModal")?.addEventListener("click", (e) => { if (e.target.id === "personModal") close(); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
 
   $("btnLoadData")?.addEventListener("click", () => {
@@ -293,8 +346,8 @@
   });
 
   document.querySelector('.nav-tab[data-view="summary"]')?.addEventListener("click", () => {
-    const { leave, ot, time } = window.PortalState.data;
-    if (!leave.length && !ot.length && !time.length) {
+    const { leave, leaveBalance, ot, time } = window.PortalState.data;
+    if (!leave?.length && !leaveBalance?.length && !ot?.length && !time?.length) {
       window.loadSummarySources({ showOverlay: false });
     } else {
       renderSummaryView();
