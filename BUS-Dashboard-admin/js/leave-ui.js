@@ -9,7 +9,7 @@
   .q-tabs { display:flex; gap:4px; padding:4px; border-radius:12px; background:var(--soft); }
   .q-tabs button { border:0; border-radius:9px; padding:8px 16px; background:none; color:inherit; font:inherit; font-weight:600; cursor:pointer; white-space:nowrap; }
   .q-tabs button[aria-pressed=true] { background:#2c3e50; color:#fff; }
-  .q-tabs b { display:inline-block; min-width:22px; margin-left:6px; border-radius:99px; background:#fff; color:#2c3e50; font-size:.78rem; }
+  .q-tabs b { display:inline-flex; align-items:center; justify-content:center; min-width:30px; height:24px; padding:0 9px; box-sizing:border-box; margin-left:10px; font-variant-numeric:tabular-nums; border-radius:99px; background:#fff; color:#2c3e50; font-size:.78rem; }
   .q-tabs [data-q=MY] b.has { background:#f39c12; }
   .portal-shell:has(#view-ot.active, #view-time.active) .q-tabs { display:none; }
   @media (max-width:760px) { .q-tabs { width:100%; } .q-tabs button { flex:1; padding-inline:6px; } }
