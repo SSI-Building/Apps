@@ -73,7 +73,9 @@
     try {
       const res = await fetch(API_URL, { method: "POST", body: JSON.stringify(body) });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      toast(await res.text());
+      const text = await res.text();
+      if (!/สำเร็จ|เรียบร้อย/.test(text)) throw new Error(text);
+      toast(text);
       done();
       await load();
       window.reloadSummary?.();
@@ -117,7 +119,9 @@
     if (btn.dataset.delete !== undefined) {
       deletingId = emp.empId;
       $("deleteText").textContent = `ลบ ${emp.empId} - ${emp.fullname} ใช่หรือไม่? ข้อมูลใน Entitlement, Records และ Balance จะถูกลบทั้งหมด`;
+      $("deletePassword").value = ""; // ต้องป้อนรหัสใหม่ทุกครั้ง
       $("deleteModal").hidden = false;
+      $("deletePassword").focus();
       return;
     }
     editingId = String(emp.empId);
@@ -137,8 +141,15 @@
     if (taken(data.empId, editingId)) return toast(`มีรหัส ${data.empId} อยู่แล้ว`, "error");
     send({ action: "edit", oldEmpId: editingId, ...data }, $("saveEdit"), () => ($("editModal").hidden = true));
   });
-  $("confirmDelete").addEventListener("click", () =>
-    send({ action: "delete", empId: deletingId }, $("confirmDelete"), () => ($("deleteModal").hidden = true)));
+  $("confirmDelete").addEventListener("click", () => {
+    const password = $("deletePassword").value.trim();
+    if (!password) return toast("กรุณาป้อนรหัสผ่าน", "error");
+    send({ action: "delete", empId: deletingId, password }, $("confirmDelete"), () => {
+      $("deletePassword").value = "";
+      $("deleteModal").hidden = true;
+    });
+  });
+  $("deletePassword").addEventListener("keydown", (e) => { if (e.key === "Enter") $("confirmDelete").click(); });
 
   document.querySelectorAll("[data-close]").forEach((b) =>
     b.addEventListener("click", () => ($(b.dataset.close).hidden = true)));

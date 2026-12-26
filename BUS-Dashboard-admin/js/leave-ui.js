@@ -41,7 +41,7 @@
   $("filterPanel").prepend(q);
   document.querySelector("#filterToolbar .filter-bar").insertAdjacentHTML("afterbegin",
     `<div class="q-tabs" role="group" aria-label="มุมมองรายการ"><button type="button" data-q="MY">รอฉันอนุมัติ<b>0</b></button><button type="button" data-q="">รายการทั้งหมด<b>0</b></button></div>`);
-  // ปุ่มล้างตัวกรอง วางข้างปุ่มตัวกรองให้เห็นตลอด
+  // ปุ่มล้างตัวกรอง อยู่ในแผงตัวกรอง ข้างปุ่มโหลดข้อมูล
   const reset = $("btnResetFilter");
   reset.innerHTML = '<i class="fas fa-filter-circle-xmark"></i> ล้างตัวกรอง';
   $("btnLoadData").innerHTML = '<i class="fas fa-rotate"></i> โหลดข้อมูล';
@@ -50,10 +50,8 @@
   const dock = () => {
     if (phone.matches) {
       $("btnLogout").before(fab);
-      $("btnLoadData").before(reset); // มือถือ: ปุ่มล้างอยู่ในแผงตัวกรอง
     } else {
       document.body.append(fab);
-      $("btnToggleFilter").after(reset);
     }
   };
   phone.addEventListener("change", dock);
