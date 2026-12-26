@@ -3,7 +3,8 @@
   window.PortalConfig.pageSize = 1e9; // ให้ทุกโมดูลวาดครบ แล้วไฟล์นี้ตัดหน้าเอง
   window.PortalRender.renderPagination = () => {};
   document.head.insertAdjacentHTML("beforeend", `<style>
-  @media screen {
+  @media screen { .portal-table tr[hidden], .sum-pager { display:none !important; } }
+  @media screen and (min-width:761px) {
     body { height:100vh; height:100dvh; box-sizing:border-box; overflow:hidden; }
     .portal-shell { height:100%; display:flex; flex-direction:column; min-height:0; }
     .portal-shell > * { flex-shrink:0; }
@@ -23,8 +24,7 @@
     #paginationBar { padding-top:8px; }
   }
   @media screen and (min-width:761px) { body { padding-top:10px; padding-bottom:10px; } }
-  @media screen and (max-width:1100px) { #view-employees:not([hidden]) { grid-template-rows:minmax(0,38%) minmax(0,1fr); } }
-  @media screen and (max-width:760px) { .summary-strip { grid-template-columns:repeat(4,1fr); gap:4px; font-size:.7rem; } }
+  @media screen and (min-width:761px) and (max-width:1100px) { #view-employees:not([hidden]) { grid-template-rows:minmax(0,38%) minmax(0,1fr); } }
   .portal-table .row-actions { flex-wrap:nowrap; }
   #paginationBar { flex-wrap:nowrap; justify-content:safe center; overflow-x:auto; min-height:44px; scrollbar-width:thin; }
   #paginationBar .page-btn { flex:0 0 auto; min-width:32px; padding:5px 9px; }
@@ -49,7 +49,8 @@
     pages.forEach((rows, i) => rows.forEach((tr) => (tr.hidden = i !== p - 1)));
     bar.hidden = false;
     const btn = (i, label, off) => `<button type="button" class="page-btn ${label === p ? "active" : ""}" data-pg="${i}" ${off ? "disabled" : ""}>${label}</button>`;
-    bar.innerHTML = btn(p - 1, "‹", p <= 1) + pages.map((_, i) => btn(i + 1, i + 1)).join("") + btn(p + 1, "›", p >= n);
+    const middle = innerWidth <= 760 ? `<span>หน้า ${p} / ${n || 1}</span>` : pages.map((_, i) => btn(i + 1, i + 1)).join("");
+    bar.innerHTML = btn(p - 1, "‹", p <= 1) + middle + btn(p + 1, "›", p >= n);
     const on = bar.querySelector(".active");
     if (on) bar.scrollLeft = on.offsetLeft - bar.offsetLeft - bar.clientWidth / 2;
   };
@@ -72,6 +73,14 @@
     bar.hidden = false; // จองที่ไว้ก่อนวัด
     const box = panel().querySelector(".table-scroll-box");
     const rows = [...box.querySelectorAll("tbody tr")];
+    // มือถือ: หน้าละ 5 การ์ด ไม่ต้องวัดความสูง
+    if (innerWidth <= 760) {
+      rows.forEach((tr) => (tr.style.height = ""));
+      pages = [];
+      for (let i = 0; i < rows.length; i += 5) pages.push(rows.slice(i, i + 5));
+      show();
+      return;
+    }
     rows.forEach((tr) => { tr.hidden = false; tr.style.height = ""; });
     box.style.overflowY = "hidden"; // วัดตอนไม่มีแถบเลื่อน แถวจะได้ไม่ถูกบีบจนสูงเกินจริง
     box.scrollTop = 0;
@@ -101,7 +110,7 @@
   });
   bar.addEventListener("click", (e) => {
     const b = e.target.closest("[data-pg]");
-    if (b) { page[view()] = Number(b.dataset.pg); show(); }
+    if (b) { page[view()] = Number(b.dataset.pg); show(); if (innerWidth <= 760) panel().scrollIntoView(); }
   });
   // เปลี่ยนตัวกรอง/การเรียง กลับหน้า 1
   const first = (e) => { if (e.target.closest("#filterToolbar, .sum-bar, .mode-switch, .emp-list-head, thead")) { page[view()] = 1; schedule(); } };

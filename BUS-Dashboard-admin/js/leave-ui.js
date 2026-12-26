@@ -46,6 +46,11 @@
   reset.innerHTML = '<i class="fas fa-filter-circle-xmark"></i> ล้างตัวกรอง';
   $("btnToggleFilter").after(reset);
   $("btnLoadData").innerHTML = '<i class="fas fa-rotate"></i> โหลดข้อมูล';
+  // มือถือ: ย้ายปุ่มแชทขึ้นไปบนหัวเว็บ จะได้ไม่บังรายการ
+  const fab = $("aiFab"), phone = matchMedia("(max-width:760px)");
+  const dock = () => (phone.matches ? $("btnLogout").before(fab) : document.body.append(fab));
+  phone.addEventListener("change", dock);
+  dock();
   const tabs = [...document.querySelectorAll(".q-tabs button")];
 
   const waiting = (x) => {
