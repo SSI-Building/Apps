@@ -6,7 +6,7 @@
   const $ = (id) => document.getElementById(id);
   const { esc, statusBadge, setLoading } = window.PortalUtils;
   const state = window.PortalState;
-  let message = "กำลังโหลดข้อมูล...", shown = [], lastScrollBox = null;
+  let message = "กำลังโหลดข้อมูล...", shown = [];
 
   const showDate = (v) => (v && !isNaN(new Date(v)) ? new Date(v).toLocaleDateString("en-GB") : v || "-");
   const typeName = (t) => ({ AL: "ลาพักร้อน (AL)", SL: "ลาป่วย (SL)", BL: "ลากิจ (BL)" }[String(t).slice(0, 2)] || t);
@@ -25,42 +25,6 @@
     const res = await fetch(`${API}?${new URLSearchParams({ ...params, _t: Date.now() })}`, { cache: "no-store" });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return res.json();
-  };
-
-  // คำนวณจำนวนแถวต่อหน้าให้พอดีกับความสูงจริงของกล่องตารางใน Tab ใบลา
-  const getPageSize = (scrollBox) => {
-    const fallback = Math.max(1, Number(window.PortalConfig?.pageSize) || 10);
-    if (window.AutoPaginator && typeof window.AutoPaginator.calcRowsPerPage === "function") {
-      return window.AutoPaginator.calcRowsPerPage(scrollBox, fallback);
-    }
-    if (!scrollBox) return fallback;
-    const table = scrollBox.querySelector("table");
-    if (!table) return fallback;
-    const headH = table.querySelector("thead")?.getBoundingClientRect().height || 40;
-    const availH = scrollBox.clientHeight - headH - 6;
-    if (availH <= 0) return 1;
-    const rowH = table.querySelector("tbody tr")?.getBoundingClientRect().height || 44;
-    return Math.max(1, Math.floor(availH / Math.max(24, rowH)));
-  };
-
-  const ensureScrollObserver = (tbody) => {
-    const scrollBox = tbody?.closest(".table-scroll-box, .table-wrap, .table-responsive") || tbody?.parentElement?.parentElement;
-    if (!scrollBox || scrollBox === lastScrollBox) return;
-    lastScrollBox = scrollBox;
-
-    if (window.AutoPaginator && typeof window.AutoPaginator.observe === "function") {
-      window.AutoPaginator.observe(scrollBox, () => {
-        if (state.activeView === "leave" && shown.length) window.renderLeaveView();
-      });
-    } else if ("ResizeObserver" in window) {
-      let timer = null;
-      new ResizeObserver(() => {
-        clearTimeout(timer);
-        timer = setTimeout(() => {
-          if (state.activeView === "leave" && shown.length) window.renderLeaveView();
-        }, 80);
-      }).observe(scrollBox);
-    }
   };
 
   const load = async () => {
@@ -107,43 +71,21 @@
     shown = state.data.leave
       .filter((x) => (!f.search || `${x.empCode} ${x.name}`.toLowerCase().includes(f.search)) && (!f.type || x.type.startsWith(f.type)) && (!f.status || x.status === f.status))
       .sort((a, b) => (state.sortDesc ? -1 : 1) * ((new Date(a.created) - new Date(b.created)) || 0));
-
-    const tbody = $("tbody-leave");
-    ensureScrollObserver(tbody);
-
-    const scrollBox = tbody?.closest(".table-scroll-box, .table-wrap, .table-responsive") || tbody?.parentElement?.parentElement;
-    const size = getPageSize(scrollBox);
-    const totalPages = Math.max(1, Math.ceil(shown.length / size));
-    state.page = Math.min(Math.max(1, Number(state.page) || 1), totalPages);
-
+    const size = window.PortalConfig.pageSize;
+    state.page = Math.min(state.page, Math.max(1, Math.ceil(shown.length / size)));
     const key = (x) => `${x.empCode}|${x.type}|${showDate(x.date)}`;
     const seen = {};
     state.data.leave.forEach((x) => (seen[key(x)] = (seen[key(x)] || 0) + 1));
 
-    const pageRows = shown.slice((state.page - 1) * size, state.page * size);
-    tbody.innerHTML = pageRows.length
-      ? pageRows.map((x) => {
+    $("tbody-leave").innerHTML = shown.length
+      ? shown.slice((state.page - 1) * size, state.page * size).map((x) => {
           const r = x.raw, link = String(r[24] || "");
           const doc = r[14] === "มี" && link.startsWith("http") ? `<a href="${esc(link)}" target="_blank" rel="noopener">ดูเอกสาร</a>` : "ไม่มี";
           const cells = [esc(x.empCode), esc(x.name), esc(typeName(x.type)), doc, esc(showDate(r[5])), esc(r[6] || "-"), esc(showDate(r[7])), esc(r[8] || "-"), duration(r[9]), statusBadge(x.status), esc(showDate(r[11])), actions(x, seen[key(x)] > 1)];
           return `<tr>${cells.map((c) => `<td>${c}</td>`).join("")}</tr>`;
         }).join("")
       : `<tr><td colspan="12">${esc(message || "ไม่พบรายการ")}</td></tr>`;
-
-    const pagerEl = $("pagination-leave") || $("leave-pagination");
-    if (pagerEl && window.AutoPaginator && typeof window.AutoPaginator.renderControls === "function") {
-      window.AutoPaginator.renderControls(pagerEl, {
-        totalItems: shown.length,
-        currentPage: state.page,
-        rowsPerPage: size,
-        onPageChange: (nextPage) => {
-          state.page = nextPage;
-          window.renderLeaveView();
-        }
-      });
-    } else {
-      window.PortalRender.renderPagination(shown.length);
-    }
+    window.PortalRender.renderPagination(shown.length);
   };
 
   const askPassword = async () => {
