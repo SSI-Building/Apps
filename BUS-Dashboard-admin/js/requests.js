@@ -70,12 +70,12 @@
     select.value = types.includes(prev) ? prev : "";
   };
 
-  ["ot", "time"].forEach((kind) => $(`tbody-${kind}`).addEventListener("click", (e) => {
+  ["ot", "time"].forEach((kind) => $(`tbody-${kind}`).addEventListener("click", async (e) => {
     const print = e.target.closest("[data-print]");
     if (print) {
       const item = state.data[kind].find((x) => x.id === print.dataset.print);
       try {
-        if (item?.status === "approved") window.printRequest(kind, item);
+        if (item?.status === "approved") await window.printRequest(kind, item);
       } catch (err) {
         alert(err.message);
       }
