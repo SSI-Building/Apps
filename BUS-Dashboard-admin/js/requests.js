@@ -23,7 +23,7 @@
         date: r.date, created: r.created, type: r.type, reason: r.reason,
         start: r.start, end: r.end, hours: +((Number(r.totalMinutes) || 0) / 60).toFixed(2),
         time: [r.time, r.endTime].filter(Boolean).join(" - "),
-        status: r.status || "pending", remark: r.remark, approver: r.approverName
+        status: r.status || "pending", remark: r.remark, approver: r.approverName, approvedAt: r.approvedAt
       }));
       message[kind] = "";
     } catch (err) {
@@ -50,7 +50,7 @@
     $(`tbody-${kind}`).innerHTML = rows.length
       ? rows.slice((state.page - 1) * size, state.page * size).map((r) =>
           `<tr>${cells(r).map((v) => `<td>${esc(v || "-")}</td>`).join("")}<td>${statusBadge(r.status)}</td><td>${r.status !== "pending"
-            ? `<small title="${esc(r.remark || "")}">ดำเนินการแล้ว${r.approver ? `<br>${esc(r.approver)}` : ""}</small>`
+            ? `<small title="${esc(r.remark || "")}">ดำเนินการแล้ว${r.approver ? `<br>${esc(r.approver)}` : ""}</small>${r.status === "approved" ? ` <button type="button" class="btn-sm" data-print="${esc(r.id)}" title="พิมพ์ PDF" aria-label="พิมพ์ PDF"><i class="fas fa-print"></i></button>` : ""}`
             : allowed(kind)
               ? `<button type="button" class="btn-sm" data-decide="${esc(r.id)}">พิจารณา</button>`
               : `<small>รอ ${ROLE[kind]}</small>`}</td></tr>`).join("")
@@ -71,6 +71,16 @@
   };
 
   ["ot", "time"].forEach((kind) => $(`tbody-${kind}`).addEventListener("click", (e) => {
+    const print = e.target.closest("[data-print]");
+    if (print) {
+      const item = state.data[kind].find((x) => x.id === print.dataset.print);
+      try {
+        if (item?.status === "approved") window.printRequest(kind, item);
+      } catch (err) {
+        alert(err.message);
+      }
+      return;
+    }
     const btn = e.target.closest("[data-decide]");
     if (!btn) return;
     const r = state.data[kind].find((x) => x.id === btn.dataset.decide);
