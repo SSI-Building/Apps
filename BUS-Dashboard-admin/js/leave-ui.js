@@ -44,13 +44,30 @@
   // ปุ่มล้างตัวกรอง วางข้างปุ่มตัวกรองให้เห็นตลอด
   const reset = $("btnResetFilter");
   reset.innerHTML = '<i class="fas fa-filter-circle-xmark"></i> ล้างตัวกรอง';
-  $("btnToggleFilter").after(reset);
   $("btnLoadData").innerHTML = '<i class="fas fa-rotate"></i> โหลดข้อมูล';
   // มือถือ: ย้ายปุ่มแชทขึ้นไปบนหัวเว็บ จะได้ไม่บังรายการ
   const fab = $("aiFab"), phone = matchMedia("(max-width:760px)");
-  const dock = () => (phone.matches ? $("btnLogout").before(fab) : document.body.append(fab));
+  const dock = () => {
+    if (phone.matches) {
+      $("btnLogout").before(fab);
+      $("btnLoadData").before(reset); // มือถือ: ปุ่มล้างอยู่ในแผงตัวกรอง
+    } else {
+      document.body.append(fab);
+      $("btnToggleFilter").after(reset);
+    }
+  };
   phone.addEventListener("change", dock);
   dock();
+  // ปุ่มบนมือถือเหลือแต่ไอคอน จึงใส่ชื่อปุ่มไว้ และเปลี่ยนไอคอนตามลำดับการเรียง
+  $("btnToggleFilter").setAttribute("aria-label", "ตัวกรอง");
+  const sortBtn = $("btnSortOrder");
+  const sortIcon = () => {
+    const desc = window.PortalState.sortDesc;
+    sortBtn.querySelector("i").className = `fas ${desc ? "fa-arrow-down-wide-short" : "fa-arrow-up-short-wide"}`;
+    sortBtn.setAttribute("aria-label", desc ? "เรียง: ล่าสุดก่อน" : "เรียง: เก่าสุดก่อน");
+  };
+  sortBtn.addEventListener("click", () => setTimeout(sortIcon));
+  sortIcon();
   const tabs = [...document.querySelectorAll(".q-tabs button")];
 
   const waiting = (x) => {
