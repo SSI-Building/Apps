@@ -66,35 +66,29 @@ window.AutoPaginator = {
     if (!scrollBoxEl) return fallback;
     const table = scrollBoxEl.querySelector("table");
     if (!table) return fallback;
-
     const headH = table.querySelector("thead")?.getBoundingClientRect().height || 40;
     const availH = scrollBoxEl.clientHeight - headH - 6;
     if (availH <= 0) return 1;
-
     const rowH = table.querySelector("tbody tr")?.getBoundingClientRect().height || 44;
     return Math.max(1, Math.floor(availH / Math.max(24, rowH)));
   },
-
   renderControls(containerEl, { totalItems, currentPage, rowsPerPage, onPageChange }) {
     if (!containerEl) return;
     const size = Math.max(1, Number(rowsPerPage) || 10);
     const totalPages = Math.max(1, Math.ceil(totalItems / size));
     const page = Math.min(Math.max(1, Number(currentPage) || 1), totalPages);
-
     containerEl.className = "pagination-bar";
     containerEl.innerHTML = "";
     if (!totalItems) return;
 
     const fromIdx = (page - 1) * size + 1;
     const toIdx = Math.min(page * size, totalItems);
-
     const info = document.createElement("div");
     info.className = "page-info";
     info.textContent = `แสดง ${fromIdx}–${toIdx} จาก ${totalItems} รายการ (หน้า ${page}/${totalPages})`;
 
     const btns = document.createElement("div");
     btns.className = "page-buttons";
-
     const addBtn = (label, target, disabled, active) => {
       const b = document.createElement("button");
       b.type = "button";
@@ -104,16 +98,13 @@ window.AutoPaginator = {
       b.addEventListener("click", () => onPageChange(target));
       btns.appendChild(b);
     };
-
     addBtn("‹ ก่อนหน้า", page - 1, page <= 1, false);
     const start = Math.max(1, Math.min(page - 2, totalPages - 4));
     const end = Math.min(totalPages, start + 4);
     for (let p = start; p <= end; p++) addBtn(String(p), p, false, p === page);
     addBtn("ถัดไป ›", page + 1, page >= totalPages, false);
-
     containerEl.append(info, btns);
   },
-
   observe(scrollBoxEl, onResize) {
     if (!scrollBoxEl || !("ResizeObserver" in window)) return;
     let timer = null;
@@ -135,19 +126,17 @@ window.PortalRender = {
     this.renderSummaryView();
     this.renderEmployeesView();
   },
-
   updateCounts() {
     const d = window.PortalState.data;
     document.getElementById("count-leave").textContent = d.leave.filter((x) => x.status === "pending").length;
     document.getElementById("count-ot").textContent = d.ot.filter((x) => x.status === "pending").length;
     document.getElementById("count-time").textContent = d.time.filter((x) => x.status === "pending").length;
   },
-
   renderTypeOptions() {
     const select = document.getElementById("filterType");
     const view = window.PortalState.activeView;
     const prev = select.value;
-    let options = ['<option value="">ทั้งหมด</option>'];
+    const options = ['<option value="">ทั้งหมด</option>'];
     if (view === "leave") {
       options.push('<option value="AL">ลาพักร้อน (AL)</option>', '<option value="SL">ลาป่วย (SL)</option>', '<option value="BL">ลากิจ (BL)</option>');
     } else if (view === "time") {
@@ -156,14 +145,10 @@ window.PortalRender = {
     select.innerHTML = options.join("");
     select.value = [...select.options].some((o) => o.value === prev) ? prev : "";
   },
-
   renderSummaryView() {
     const { leave, ot, time, employees } = window.PortalState.data;
     const map = new Map();
-    employees.forEach((e) => {
-      map.set(e.code, { code: e.code, name: e.name, dept: e.dept, al: 0, sl: 0, bl: 0, otHours: 0, missed: 0 });
-    });
-
+    employees.forEach((e) => map.set(e.code, { code: e.code, name: e.name, dept: e.dept, al: 0, sl: 0, bl: 0, otHours: 0, missed: 0 }));
     leave.forEach((r) => {
       const row = map.get(r.empCode) || { code: r.empCode, name: r.name, dept: r.dept || "-", al: 0, sl: 0, bl: 0, otHours: 0, missed: 0 };
       if (r.type === "AL") row.al += Number(r.days || 0);
@@ -181,7 +166,6 @@ window.PortalRender = {
       row.missed += 1;
       map.set(r.empCode, row);
     });
-
     const rows = [...map.values()];
     document.getElementById("kpiEmployees").textContent = rows.length;
     document.getElementById("kpiLeaveHours").textContent = rows.reduce((s, x) => s + (x.al + x.sl + x.bl) * 8, 0);
@@ -194,7 +178,6 @@ window.PortalRender = {
       ? rows.map((r) => `<tr><td>${esc(r.code)}</td><td>${esc(r.name)}</td><td>${esc(r.dept)}</td><td>${r.al} วัน</td><td>${r.sl} วัน</td><td>${r.bl} วัน</td><td>${r.otHours.toFixed(1)}</td><td>${r.missed}</td></tr>`).join("")
       : `<tr><td colspan="8">ยังไม่มีข้อมูลพนักงาน</td></tr>`;
   },
-
   renderEmployeesView() {
     const tbody = document.getElementById("tbody-employees");
     const { esc } = window.PortalUtils;
@@ -203,22 +186,14 @@ window.PortalRender = {
       ? list.map((e, idx) => `<tr><td>${esc(e.code)}</td><td>${esc(e.name)}</td><td>${esc(e.position || "-")}</td><td>${e.startDate ? new Date(e.startDate + "T00:00").toLocaleDateString("th-TH") : "-"}</td><td>${e.sl ?? "-"}</td><td>${e.bl ?? "-"}</td><td>${annualLeave(e.startDate)}</td><td><button type="button" class="btn-sm" data-delete-emp="${idx}"><i class="fas fa-trash"></i> ลบ</button></td></tr>`).join("")
       : `<tr><td colspan="8">ยังไม่มีรายชื่อพนักงาน</td></tr>`;
   },
-
   renderPagination(totalItems) {
     const view = window.PortalState.activeView;
-    const wrap =
-      document.getElementById(`pagination-${view}`) ||
-      document.getElementById(`${view}-pagination`) ||
-      document.getElementById("paginationBar");
+    const wrap = document.getElementById(`pagination-${view}`) || document.getElementById(`${view}-pagination`) || document.getElementById("paginationBar");
     if (!wrap) return;
-
-    const scrollBox = document
-      .getElementById(`tbody-${view}`)
-      ?.closest(".table-scroll-box, .table-wrap, .table-responsive");
+    const scrollBox = document.getElementById(`tbody-${view}`)?.closest(".table-scroll-box, .table-wrap, .table-responsive");
     const fallback = Math.max(1, Number(window.PortalConfig.pageSize) || 10);
     const rowsPerPage = window.AutoPaginator.calcRowsPerPage(scrollBox, fallback);
     const currentPage = window.PortalState.pages?.[view] ?? window.PortalState.page;
-
     window.AutoPaginator.renderControls(wrap, {
       totalItems,
       currentPage,
@@ -232,7 +207,6 @@ window.PortalRender = {
   }
 };
 
-// พักร้อน 6 วัน เมื่ออายุงานครบ 1 ปี
 function annualLeave(startDate) {
   if (!startDate) return "-";
   const due = new Date(startDate + "T00:00");
@@ -240,7 +214,7 @@ function annualLeave(startDate) {
   return due <= new Date() ? 6 : 0;
 }
 
-window.openDecisionModal = function(moduleName, id) {
+window.openDecisionModal = function (moduleName, id) {
   const item = (window.PortalState.data[moduleName] || []).find((x) => x.id === id);
   if (!item) return;
   window.PortalState.pendingDecision = { moduleName, id };
@@ -268,7 +242,6 @@ document.addEventListener("DOMContentLoaded", () => {
     window.PortalState.page = 1;
     Object.keys(window.PortalState.pages).forEach((k) => { window.PortalState.pages[k] = 1; });
   };
-
   document.querySelectorAll(".nav-tab").forEach((tab) => {
     tab.addEventListener("click", () => {
       const view = tab.dataset.view;
@@ -286,22 +259,20 @@ document.addEventListener("DOMContentLoaded", () => {
       window.PortalRender.renderAll();
     });
   });
-
   document.getElementById("btnResetFilter").addEventListener("click", () => {
-    document.getElementById("searchName").value = "";
-    document.getElementById("filterType").value = "";
-    document.getElementById("filterStatus").value = "";
+    ["startDate", "endDate", "searchName", "filterType", "filterStatus"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.value = "";
+    });
     window.PortalState.filters = { startDate: "", endDate: "", search: "", type: "", status: "" };
     resetAllPages();
     window.PortalRender.renderAll();
   });
-
   document.getElementById("btnSortOrder").addEventListener("click", () => {
     window.PortalState.sortDesc = !window.PortalState.sortDesc;
     document.querySelector("#btnSortOrder .badge-soft").textContent = window.PortalState.sortDesc ? "ล่าสุดก่อน" : "เก่าสุดก่อน";
     window.PortalRender.renderAll();
   });
-
   ["searchName", "filterType", "filterStatus", "startDate", "endDate"].forEach((id) => {
     document.getElementById(id).addEventListener("input", () => {
       const f = window.PortalState.filters;
@@ -314,7 +285,6 @@ document.addEventListener("DOMContentLoaded", () => {
       window.PortalRender.renderAll();
     });
   });
-
   document.getElementById("paginationBar").addEventListener("click", (e) => {
     const btn = e.target.closest("[data-page]");
     if (!btn) return;
@@ -324,13 +294,11 @@ document.addEventListener("DOMContentLoaded", () => {
     window.PortalState.pages[view] = page;
     window.PortalRender.renderAll();
   });
-
   document.getElementById("closeDecisionModal").addEventListener("click", () => {
     document.getElementById("decisionModal").hidden = true;
   });
   document.getElementById("btnApproveItem").addEventListener("click", () => applyDecision("approved"));
   document.getElementById("btnRejectItem").addEventListener("click", () => applyDecision("rejected"));
-
   document.getElementById("btnLoadData").addEventListener("click", () => window.PortalRender.renderAll());
   window.PortalRender.renderAll();
 });
