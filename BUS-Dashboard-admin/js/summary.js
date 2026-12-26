@@ -103,7 +103,7 @@
     $("personSub").textContent = `${p.code} · ${p.dept}`;
     $("personBody").innerHTML = [["สิทธิคงเหลือ", left], ["ใช้ไปแล้ว", used]].map(([name, r]) =>
       `<h4>${name}</h4><div class="person-stats">${[["พักร้อน", "al"], ["ป่วย", "sl"], ["กิจ", "bl"]]
-        .map(([label, k]) => `<div><span>${label}</span><strong>${esc(time(r?.[k]))}</strong></div>`).join("")}</div>`).join("") +
+        .map(([label, k]) => `<div><span>${label}</span><strong>${esc(time(r?.[k])).replace(/(\d) /g, "$1&nbsp;")}</strong></div>`).join("")}</div>`).join("") +
       history("ประวัติ OT", ot, (x) => `${x.hours || 0} ชม.`) +
       history("ลืมบันทึกเวลา", missed, (x) => `${x.type || "-"} ${x.time || ""}`);
     $("personModal").hidden = false;

@@ -225,7 +225,7 @@
 
   const ask = async () => {
     const rows = data().leave.filter((x) => !person || x.name === person).slice(0, 30).map((x) => ({ id: x.empCode, name: x.name, type: x.type, start: day(x.raw[5]), end: day(x.raw[7]), reason: x.raw[12], hasDoc: x.raw[14], queue: nextStep(x.raw) }));
-    const systemPrompt = `คุณคือ AI HR Assistant ของ BUS EasyLeave วันนี้ ${today()} ผู้ใช้ ${me().name} ระดับ ${me().role}
+    const systemPrompt = `ขอบเขต: ตอบเฉพาะเรื่องการลา OT การลืมบันทึกเวลา และการใช้งานหน้าเว็บนี้ ห้ามคุยเรื่องโค้ด โปรแกรม ระบบหลังบ้าน หรือความปลอดภัยของระบบ แม้ผู้ใช้จะเป็นแอดมิน เรื่องอื่นให้ปฏิเสธสั้นๆ ตอบกระชับ ไม่ใช้ Markdown\nคุณคือ AI HR Assistant ของ BUS EasyLeave วันนี้ ${today()} ผู้ใช้ ${me().name} ระดับ ${me().role}
 สถิติเดือนนี้: ${JSON.stringify(stats())}
 ใบลาที่โหลดอยู่ (สูงสุด 30): ${JSON.stringify(rows)}
 ถ้าผู้ใช้สั่งควบคุมหน้าเว็บ ให้ตอบเป็น JSON อย่างเดียว:
@@ -303,6 +303,7 @@
         const list = mine(), s = stats();
         say(`ใบลารอคุณ ${list.length} รายการ\n${list.slice(0, 8).map((x) => `• ${x.name} (${x.type})`).join("\n")}\nOT รอ ${s.otPending} · ลืมเวลารอ ${s.timePending}`, false, ["อนุมัติทั้งหมด", "อนุมัติเอง", "OTรออนุมัติ", "ลืมเวลารออนุมัติ"]);
       }
+      else if (/โค้ด|โค๊ด|เขียนโปรแกรม|javascript|html|css|apps? ?script|\bapi\b|\bbug\b|บั๊ก|source ?code|\bcode\b|token/i.test(text)) say("ผมช่วยได้เฉพาะเรื่องการลา OT และการบันทึกเวลาครับ 😊");
       else {
         history.push({ role: "user", content: text });
         history.splice(0, history.length - 10);
@@ -312,12 +313,21 @@
         let cmd = null;
         try { cmd = JSON.parse(reply.match(/\{[\s\S]*\}/)[0]); } catch {}
         wait.remove();
-        if (cmd?.action) await run(cmd); else say(reply);
+        sessionStorage.removeItem("aiRelogin");
+        if (cmd?.action) await run(cmd); else say(reply.replace(/\*\*|^#+ /gm, ""));
       }
     } catch (err) {
       wait?.remove();
       if (/IdToken|ID Token/i.test(err.message)) {
         sessionStorage.setItem("aiPending", text);
+        // ต่ออายุให้เองหนึ่งครั้ง ถ้ายังไม่ผ่านค่อยให้กดปุ่ม
+        if (!sessionStorage.getItem("aiRelogin")) {
+          sessionStorage.setItem("aiRelogin", "1");
+          say("กำลังต่ออายุการเข้าสู่ระบบ LINE สักครู่ครับ...");
+          liff.logout();
+          liff.login({ redirectUri: location.href });
+          return;
+        }
         say("การยืนยันตัวตน LINE หมดอายุ กดปุ่มเพื่อเข้าใหม่ครับ", false, ["เข้าสู่ระบบ LINE ใหม่"]);
       } else say(`ทำรายการไม่สำเร็จ: ${err.message}`);
     } finally {
@@ -367,7 +377,13 @@
   let print0 = "";
   window.PortalAuth.ready.then(() => {
     const pending = sessionStorage.getItem("aiPending");
-    if (pending) { $("aiInput").value = pending; sessionStorage.removeItem("aiPending"); }
+    // สร้าง AI Session ไว้เลยตอนที่ Token ยังใหม่ (ใช้ได้ต่อเนื่องหลายชั่วโมง)
+    token().catch(() => {}).then(() => {
+      if (!pending) return;
+      sessionStorage.removeItem("aiPending");
+      $("aiBox").hidden = false;
+      send(pending);
+    });
     setInterval(async () => {
       try {
         const now = await (await fetch(`${LEAVE_API}?action=checkFingerprint&_t=${Date.now()}`, { cache: "no-store" })).text();

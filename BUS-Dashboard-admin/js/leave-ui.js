@@ -21,6 +21,14 @@
   .ai-card h4 { grid-column:1/-1; margin:0; text-align:left; color:#2c3e50; }
   .ai-card div { padding:6px 2px; border-radius:8px; background:#fff; font-size:.75rem; }
   .ai-card b { display:block; font-size:1.05rem; }
+  #aiBox #aiChips { flex-wrap:wrap; overflow:visible; }
+  #aiBox #aiChips button { flex:1 1 auto; margin:0; padding:5px 8px; min-height:32px; font-size:.78rem; }
+  .swal2-popup label:has(.lv-page), .swal2-popup label:has(#lvAll) { display:flex !important; flex-direction:row; align-items:center; gap:12px; margin:0 0 6px; border:1px solid var(--line); border-radius:10px; cursor:pointer; }
+  .swal2-popup input.lv-page, .swal2-popup input#lvAll { flex:none; width:18px !important; height:18px; min-height:0; margin:0 !important; padding:0; accent-color:#1D6F42; }
+  .summary-strip { gap:8px; margin-bottom:10px; }
+  .summary-strip .kpi-box { padding:8px 14px; gap:0; font-size:.76rem; }
+  .summary-strip .kpi-box strong { font-size:1.25rem; }
+  .person-stats strong { font-size:1.05rem; line-height:1.5; }
   </style>`);
 
   // ตัวเลือกคิวละเอียด (N1-N3) ย้ายไปอยู่ในปุ่ม "ตัวกรอง"
