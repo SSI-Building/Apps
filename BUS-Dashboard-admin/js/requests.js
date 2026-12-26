@@ -50,7 +50,7 @@
     $(`tbody-${kind}`).innerHTML = rows.length
       ? rows.slice((state.page - 1) * size, state.page * size).map((r) =>
           `<tr>${cells(r).map((v) => `<td>${esc(v || "-")}</td>`).join("")}<td>${statusBadge(r.status)}</td><td>${r.status !== "pending"
-            ? `<small title="${esc(r.remark || "")}">ดำเนินการแล้ว${r.approver ? `<br>${esc(r.approver)}` : ""}</small>${r.status === "approved" ? ` <button type="button" class="btn-sm" data-print="${esc(r.id)}" title="พิมพ์ PDF" aria-label="พิมพ์ PDF"><i class="fas fa-print"></i></button>` : ""}`
+            ? `<span class="done-cell"><small title="${esc(r.remark || "")}">ดำเนินการแล้ว</small>${r.status === "approved" ? ` <button type="button" class="btn-sm" data-print="${esc(r.id)}" title="พิมพ์ PDF" aria-label="พิมพ์ PDF"><i class="fas fa-print"></i></button>` : ""}</span>`
             : allowed(kind)
               ? `<button type="button" class="btn-sm" data-decide="${esc(r.id)}">พิจารณา</button>`
               : `<small>รอ ${ROLE[kind]}</small>`}</td></tr>`).join("")

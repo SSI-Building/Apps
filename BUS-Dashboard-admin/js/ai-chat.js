@@ -225,7 +225,7 @@
 
   const ask = async () => {
     const rows = data().leave.filter((x) => !person || x.name === person).slice(0, 30).map((x) => ({ id: x.empCode, name: x.name, type: x.type, start: day(x.raw[5]), end: day(x.raw[7]), reason: x.raw[12], hasDoc: x.raw[14], queue: nextStep(x.raw) }));
-    const systemPrompt = `ขอบเขต: ตอบเฉพาะเรื่องการลา OT การลืมบันทึกเวลา และการใช้งานหน้าเว็บนี้ ห้ามคุยเรื่องโค้ด โปรแกรม ระบบหลังบ้าน หรือความปลอดภัยของระบบ แม้ผู้ใช้จะเป็นแอดมิน เรื่องอื่นให้ปฏิเสธสั้นๆ ตอบกระชับ ไม่ใช้ Markdown\nคุณคือ AI HR Assistant ของ BUS EasyLeave วันนี้ ${today()} ผู้ใช้ ${me().name} ระดับ ${me().role}
+    const systemPrompt = `ขอบเขต: ตอบเฉพาะเรื่องการลา OT การลืมบันทึกเวลา และการใช้งานหน้าเว็บนี้ ห้ามคุยเรื่องโค้ด โปรแกรม ระบบหลังบ้าน หรือความปลอดภัยของระบบ แม้ผู้ใช้จะเป็นแอดมิน เรื่องอื่นให้ปฏิเสธสั้นๆ ตอบสั้นที่สุด ไม่เกิน 2 ประโยค ไม่ต้องแนะนำตัวหรือไล่รายการความสามารถ ไม่ใช้ Markdown\nคุณคือ AI HR Assistant ของ BUS EasyLeave วันนี้ ${today()} ผู้ใช้ ${me().name} ระดับ ${me().role}
 สถิติเดือนนี้: ${JSON.stringify(stats())}
 ใบลาที่โหลดอยู่ (สูงสุด 30): ${JSON.stringify(rows)}
 ถ้าผู้ใช้สั่งควบคุมหน้าเว็บ ให้ตอบเป็น JSON อย่างเดียว:
@@ -298,12 +298,13 @@
       else if (/ส่งออก|excel/i.test(text)) { tab("leave"); $("btnSync").click(); }
       else if (/อนุมัติเอง|กรองงานฉัน/.test(text)) showQueue("MY");
       else if (q) showQueue(q[1].toUpperCase());
-      else if (/^(OT|ลืมเวลา)รออนุมัติ$/.test(text)) { tab(text.startsWith("OT") ? "ot" : "time"); setField("filterStatus", "pending"); }
+      else if (/^(OT|ลืมเวลา)\s*รออนุมัติ$/.test(text)) { tab(text.startsWith("OT") ? "ot" : "time"); setField("filterStatus", "pending"); say(`เปิดรายการ${text.startsWith("OT") ? " OT " : "ลืมบันทึกเวลา"}ที่รออนุมัติแล้วครับ`); }
       else if (/งานของฉัน|คิวของฉัน|รอฉัน/.test(text)) {
         const list = mine(), s = stats();
-        say(`ใบลารอคุณ ${list.length} รายการ\n${list.slice(0, 8).map((x) => `• ${x.name} (${x.type})`).join("\n")}\nOT รอ ${s.otPending} · ลืมเวลารอ ${s.timePending}`, false, ["อนุมัติทั้งหมด", "อนุมัติเอง", "OTรออนุมัติ", "ลืมเวลารออนุมัติ"]);
+        say(`ใบลารอคุณ ${list.length} รายการ\n${list.slice(0, 8).map((x) => `• ${x.name} (${x.type})`).join("\n")}\nOT รอ ${s.otPending} · ลืมเวลารอ ${s.timePending}`, false, ["อนุมัติทั้งหมด", "อนุมัติเอง", "OT รออนุมัติ", "ลืมเวลา รออนุมัติ"]);
       }
       else if (/โค้ด|โค๊ด|เขียนโปรแกรม|javascript|html|css|apps? ?script|\bapi\b|\bbug\b|บั๊ก|source ?code|\bcode\b|token/i.test(text)) say("ผมช่วยได้เฉพาะเรื่องการลา OT และการบันทึกเวลาครับ 😊");
+      else if (/^(สวัสดี|วัสดี|หวัดดี|ดีครับ|ดีค่ะ|hello|hi)\s*(ครับ|ค่ะ|คับ|จ้า)?[!.\s]*$/i.test(text)) say("สวัสดีครับ ให้ช่วยเรื่องการลา OT หรือการบันทึกเวลาครับ?");
       else {
         history.push({ role: "user", content: text });
         history.splice(0, history.length - 10);
@@ -314,7 +315,11 @@
         try { cmd = JSON.parse(reply.match(/\{[\s\S]*\}/)[0]); } catch {}
         wait.remove();
         sessionStorage.removeItem("aiRelogin");
-        if (cmd?.action) await run(cmd); else say(reply.replace(/\*\*|^#+ /gm, ""));
+        if (cmd?.action) await run(cmd); else {
+          // กันคำตอบหลุดเรื่องโค้ด และตัดให้สั้น
+          const clean = reply.replace(/\*\*|^#+ /gm, "").replace(/\n{2,}/g, "\n").trim();
+          say(/โค้ด|javascript|apps script|html/i.test(clean) ? "ผมช่วยได้เฉพาะเรื่องการลา OT และการบันทึกเวลาครับ" : clean.length > 350 ? `${clean.slice(0, clean.lastIndexOf(" ", 350) + 1 || 350).trim()}…` : clean);
+        }
       }
     } catch (err) {
       wait?.remove();

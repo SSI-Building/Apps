@@ -29,12 +29,23 @@
   .summary-strip .kpi-box { padding:8px 14px; gap:0; font-size:.76rem; }
   .summary-strip .kpi-box strong { font-size:1.25rem; }
   .person-stats strong { font-size:1.05rem; line-height:1.5; }
+  .btn-sm, .filter-bar button, .filter-actions button { display:inline-flex; align-items:center; justify-content:center; gap:6px; line-height:1.2; }
+  .btn-sm i, .filter-bar button i { line-height:1; margin:0; }
+  .btn-sm[data-print], #view-leave [data-act=print], #btnSync { width:38px; height:34px; min-height:0; padding:0; }
+  #aiBox header button, #aiForm button, #aiFab { display:inline-flex; align-items:center; justify-content:center; padding:0; min-height:0; line-height:1; }
+  .done-cell { display:inline-flex; align-items:center; justify-content:center; gap:8px; white-space:nowrap; }
+  #filterToolbar #btnResetFilter { color:#d6294a; }
   </style>`);
 
   // ตัวเลือกคิวละเอียด (N1-N3) ย้ายไปอยู่ในปุ่ม "ตัวกรอง"
   $("filterPanel").prepend(q);
   document.querySelector("#filterToolbar .filter-bar").insertAdjacentHTML("afterbegin",
     `<div class="q-tabs" role="group" aria-label="มุมมองรายการ"><button type="button" data-q="MY">รอฉันอนุมัติ<b>0</b></button><button type="button" data-q="">รายการทั้งหมด<b>0</b></button></div>`);
+  // ปุ่มล้างตัวกรอง วางข้างปุ่มตัวกรองให้เห็นตลอด
+  const reset = $("btnResetFilter");
+  reset.innerHTML = '<i class="fas fa-filter-circle-xmark"></i> ล้างตัวกรอง';
+  $("btnToggleFilter").after(reset);
+  $("btnLoadData").innerHTML = '<i class="fas fa-rotate"></i> โหลดข้อมูล';
   const tabs = [...document.querySelectorAll(".q-tabs button")];
 
   const waiting = (x) => {
