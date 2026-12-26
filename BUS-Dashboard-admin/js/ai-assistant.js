@@ -11,20 +11,15 @@
       sessionStorage.setItem('easyLeaveAISessionID', id);
       return id;
     })(),
-    pendingQueueItems: [],
     sessionPromise: null
   };
 
   function getAdmin() {
-    return window.PortalState?.user || { isLoggedIn: false, name: 'ผู้เยี่ยมชม', role: 'GUEST', empId: '' };
+    return window.PortalAuth?.user || window.PortalState?.user || { isLoggedIn: false, name: 'ผู้เยี่ยมชม', role: 'GUEST', empId: '' };
   }
 
   function getLeaveRows() {
-    return window.PortalState?.leaveRows || window.PortalState?.allData || [];
-  }
-
-  function getApiUrl() {
-    return window.PortalConfig?.leaveApiUrl || '';
+    return window.PortalState?.data?.leave || window.PortalState?.leaveRows || window.PortalState?.allData || [];
   }
 
   function getSavedSessionToken() {
@@ -88,7 +83,8 @@
         btn.type = 'button';
         btn.textContent = opt.label;
         btn.addEventListener('click', () => {
-          document.getElementById('ai-chat-input').value = opt.value;
+          const input = document.getElementById('ai-chat-input');
+          if (input) input.value = opt.value;
           handleSend();
         });
         wrap.appendChild(btn);
@@ -125,30 +121,64 @@
       data = await send(token);
     }
     if (data.status === 'error' || data.error) throw new Error(data.message || data.error?.message || 'AI ขัดข้อง');
-    return data.choices[0].message.content.trim().replace(/```json/gi, '').replace(/```/g, '').trim();
+    return String(data?.choices?.[0]?.message?.content || '').replace(/```json/gi, '').replace(/```/g, '').trim();
+  }
+
+  function applyQueueFilter(queueVal) {
+    const sel = document.getElementById('roleQueueFilter');
+    if (sel) {
+      sel.value = queueVal;
+      sel.dispatchEvent(new Event('change'));
+      return;
+    }
+    const admin = getAdmin();
+    const statusEl = document.getElementById('filterStatus');
+    if (statusEl) {
+      statusEl.value = queueVal === 'ALL' ? '' : 'pending';
+      statusEl.dispatchEvent(new Event('input'));
+    }
+    if (admin.role && window.PortalRender?.renderAll) {
+      window.PortalRender.renderAll();
+    }
   }
 
   function runLocalCommand(text) {
     const t = text.toLowerCase();
     if (/รีเฟรช|refresh|โหลดใหม่/.test(t)) {
-      document.getElementById('btn-refresh')?.click();
+      (document.getElementById('btn-refresh') || document.getElementById('btnLoadData'))?.click();
       appendMessage('รีเฟรชข้อมูลล่าสุดให้เรียบร้อยแล้วครับ 🔄');
       return true;
     }
     if (/รีเซ็ต|ล้างค่า|เริ่มใหม่/.test(t)) {
       state.memory = { employee: null, leaveType: null, queueStep: null };
       state.history = [];
-      document.getElementById('btn-reset')?.click();
+      (document.getElementById('btn-reset') || document.getElementById('btnResetFilter'))?.click();
       appendMessage('ล้างตัวกรองและความจำแชตให้แล้วครับ 🧹');
       return true;
     }
+    if (/สรุปข้อมูล|ภาพรวม/.test(t)) {
+      const rows = getLeaveRows();
+      const pending = rows.filter(r => String(r.status || '').toLowerCase() === 'pending').length;
+      const approved = rows.filter(r => String(r.status || '').toLowerCase() === 'approved').length;
+      const rejected = rows.filter(r => String(r.status || '').toLowerCase() === 'rejected').length;
+      appendMessage(
+        `📊 สรุปใบลาที่โหลดอยู่ (${rows.length} รายการ)\n• รออนุมัติ: ${pending}\n• อนุมัติแล้ว: ${approved}\n• ไม่อนุมัติ: ${rejected}`,
+        'ai',
+        [{ label: '⚡ งานรอฉัน', value: 'ขอดูงานของฉัน' }]
+      );
+      return true;
+    }
     if (/ขอดูงานของฉัน|รอฉันอนุมัติ|งานของฉัน/.test(t)) {
-      const sel = document.getElementById('roleQueueFilter');
-      if (sel) {
-        sel.value = 'MY_TURN';
-        sel.dispatchEvent(new Event('change'));
-      }
+      applyQueueFilter('MY_TURN');
       appendMessage('กรองเฉพาะรายการในคิวที่รอคุณอนุมัติให้แล้วครับ ⚡');
+      return true;
+    }
+    if (/^อนุมัติ$/.test(t)) {
+      appendMessage('เลือกกลุ่มที่ต้องการจัดการได้เลยครับ (การอนุมัติจริงแนะนำให้กดทีละรายการในตารางเพื่อตรวจรายละเอียด)', 'ai', [
+        { label: '⚡ ดูงานรอฉัน', value: 'ขอดูงานของฉัน' },
+        { label: '📊 สรุปข้อมูล', value: 'สรุปข้อมูล' },
+        { label: 'ยกเลิก', value: 'ยกเลิก' }
+      ]);
       return true;
     }
     if (/^ยกเลิก$/.test(t)) {
@@ -196,19 +226,18 @@
           return;
         }
         if (cmd.action === 'filter_queue') {
-          const el = document.getElementById('roleQueueFilter');
-          if (el) { el.value = cmd.queue || 'ALL'; el.dispatchEvent(new Event('change')); }
+          applyQueueFilter(cmd.queue || 'ALL');
           appendMessage(`กรองคิว (${cmd.queue}) ให้แล้วครับ ⚡`);
           return;
         }
         if (cmd.action === 'filter_status') {
           const el = document.getElementById('filterStatus');
-          if (el) { el.value = cmd.status || ''; el.dispatchEvent(new Event('change')); }
+          if (el) { el.value = cmd.status || ''; el.dispatchEvent(new Event('input')); }
           appendMessage(`กรองสถานะ (${cmd.status || 'ทั้งหมด'}) ให้แล้วครับ 📌`);
           return;
         }
         if (cmd.action === 'reset') {
-          document.getElementById('btn-reset')?.click();
+          (document.getElementById('btn-reset') || document.getElementById('btnResetFilter'))?.click();
           appendMessage('ล้างตัวกรองทั้งหมดให้แล้วครับ 🧹');
           return;
         }
@@ -235,7 +264,8 @@
     document.getElementById('ai-close-btn')?.addEventListener('click', () => win.classList.add('hidden'));
     document.getElementById('ai-clear-btn')?.addEventListener('click', () => {
       state.history = [];
-      document.getElementById('ai-chat-messages').innerHTML = '';
+      const box = document.getElementById('ai-chat-messages');
+      if (box) box.innerHTML = '';
       appendMessage('ล้างแชตเรียบร้อยครับ มีอะไรให้ช่วยพิมพ์ถามได้เลย 😊');
     });
     document.getElementById('ai-send-btn')?.addEventListener('click', handleSend);
@@ -244,7 +274,8 @@
     });
     document.querySelectorAll('[data-ai-cmd]').forEach(btn => {
       btn.addEventListener('click', () => {
-        document.getElementById('ai-chat-input').value = btn.dataset.aiCmd;
+        const input = document.getElementById('ai-chat-input');
+        if (input) input.value = btn.dataset.aiCmd;
         handleSend();
       });
     });
