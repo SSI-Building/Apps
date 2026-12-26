@@ -7,15 +7,16 @@
   .portal-table td { padding:6px 0; font-size:.9rem; }
   .view-panel { scroll-margin-top:8px; }
 
-  /* แถบกรอง */
-  #filterToolbar .filter-bar { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)) auto; gap:8px; }
-  #filterToolbar .q-tabs, #filterToolbar .search-field { grid-column:1/-1; }
+  /* แถบกรอง: ช่องค้นหา + ปุ่มไอคอนในแถวเดียว
+     ต้องขึ้นต้นด้วย html เพื่อให้ชนะสไตล์ที่ leave-ui.js แทรกทีหลัง */
+  html #filterToolbar .filter-bar { display:flex; flex-wrap:wrap; gap:8px; }
+  html #filterToolbar .q-tabs { flex:0 0 100%; }
+  html #filterToolbar .search-field { flex:1 1 0; min-width:0; max-width:none; }
   #filterToolbar .search-field > i { display:none; }
-  #filterToolbar .filter-bar > button { min-width:0; padding:0 6px; font-size:.82rem; }
-  #filterToolbar #btnSortOrder .badge-soft { font-size:.82rem; padding:0; background:none; color:inherit; }
-  #filterToolbar #btnSortOrder { font-size:0; }
-  #filterToolbar #btnSortOrder i { font-size:.9rem; }
-  #filterToolbar #btnSync { width:46px; height:44px; }
+  html #filterToolbar .filter-bar > button { position:relative; flex:0 0 44px; width:44px; height:44px; min-width:0; min-height:0; margin:0; padding:0; font-size:0; gap:0; }
+  html #filterToolbar .filter-bar > button i { font-size:1rem; margin:0; }
+  #filterToolbar #btnSortOrder .badge-soft { display:none; }
+  #filterToolbar #filterCount:not([hidden]) { position:absolute; top:-6px; right:-6px; min-width:18px; padding:1px 4px; font-size:.7rem; }
 
   /* สรุป */
   .summary-strip { grid-template-columns:repeat(2,minmax(0,1fr)) !important; }
