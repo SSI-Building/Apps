@@ -10,6 +10,7 @@
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
   <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="login.css" />
   <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 </head>
 <body>
@@ -21,13 +22,26 @@
 
   <div class="auth-gate" id="authGate">
     <div class="modal-card">
+      <div class="auth-badge"><i class="fas fa-calendar-check"></i></div>
       <h2>BUS EasyLeave</h2>
+      <p class="auth-sub">ระบบจัดการและอนุมัติการลา</p>
+      <ol class="auth-steps" aria-label="ลำดับการอนุมัติ"><li>N1</li><li>N2</li><li>N3</li></ol>
       <p id="authText" role="status">กำลังตรวจสอบบัญชี LINE...</p>
       <button type="button" id="btnLineLogin" class="btn-line" hidden><i class="fab fa-line"></i> เข้าสู่ระบบด้วย LINE</button>
       <button type="button" id="btnLineSwitch" class="btn-light-outline" hidden>ออกจากระบบ LINE</button>
       <button type="button" id="btnRegister" class="btn-light-outline" hidden>ลงทะเบียนแอดมิน</button>
     </div>
   </div>
+
+  <script>
+    // หมุนรอเฉพาะตอนกำลังตรวจสอบ
+    (() => {
+      const t = document.getElementById("authText");
+      const f = () => t.classList.toggle("busy", t.textContent.startsWith("กำลัง"));
+      new MutationObserver(f).observe(t, { childList: true });
+      f();
+    })();
+  </script>
 
   <div class="portal-shell">
     <!-- Top Bar -->

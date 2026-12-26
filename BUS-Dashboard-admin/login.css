@@ -1,0 +1,23 @@
+/* หน้าล็อกอิน */
+.auth-gate { background:radial-gradient(circle at 50% 120%, #1b2a6b, #0a1030 65%); overflow:auto; }
+.auth-gate::before, .auth-gate::after { content:""; position:fixed; width:62vmax; height:62vmax; border-radius:50%; pointer-events:none; animation:aurora 14s ease-in-out infinite alternate; }
+.auth-gate::before { top:-26vmax; left:-18vmax; background:radial-gradient(closest-side, rgba(67,80,230,.75), transparent); }
+.auth-gate::after { bottom:-28vmax; right:-18vmax; background:radial-gradient(closest-side, rgba(14,165,216,.65), transparent); animation-delay:-7s; }
+@keyframes aurora { to { transform:translate(8vmax, 5vmax) scale(1.12); } }
+.auth-gate[hidden] { display:none; }
+.auth-gate .modal-card { position:relative; z-index:1; width:100%; max-width:420px; padding:38px 32px 30px; gap:12px; color:#fff; background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.18); border-radius:28px; box-shadow:0 40px 90px -30px #000; backdrop-filter:blur(22px); -webkit-backdrop-filter:blur(22px); }
+.auth-badge { width:78px; height:78px; margin:0 auto 6px; display:grid; place-items:center; border-radius:24px; font-size:32px; background:linear-gradient(135deg,#4350e6,#0ea5d8); box-shadow:0 0 0 8px rgba(255,255,255,.06), 0 18px 45px -8px #0ea5d8; }
+.auth-gate h2 { margin:0; color:#fff; font-size:2rem; }
+.auth-sub { margin:-8px 0 0; color:#b9c6f5; }
+.auth-steps { display:flex; align-items:center; justify-content:center; margin:12px 0; padding:0; list-style:none; }
+.auth-steps li { width:44px; height:44px; display:grid; place-items:center; border-radius:50%; border:1px solid rgba(255,255,255,.25); font-weight:600; font-size:.85rem; animation:step 3s infinite; }
+.auth-steps li + li { margin-left:34px; position:relative; animation-delay:.6s; }
+.auth-steps li + li::before { content:""; position:absolute; right:100%; width:34px; height:2px; background:rgba(255,255,255,.22); }
+.auth-steps li:last-child { animation-delay:1.2s; }
+@keyframes step { 15%,45% { background:#06c755; border-color:#06c755; box-shadow:0 0 22px #06c755; } 70% { background:transparent; box-shadow:none; } }
+.auth-gate #authText { margin:4px 0; color:#e6ebff; }
+.auth-gate #authText.busy::before { content:""; display:block; width:30px; height:30px; margin:0 auto 10px; border-radius:50%; border:3px solid rgba(255,255,255,.2); border-top-color:#35d6ff; animation:spin .9s linear infinite; }
+.auth-gate button { min-height:50px; border-radius:14px; font-size:1rem; }
+.auth-gate .btn-line:not([hidden]) { box-shadow:0 14px 34px -10px #06c755; }
+.auth-gate .btn-light-outline { background:rgba(255,255,255,.08); color:#fff; border:1px solid rgba(255,255,255,.25); }
+@media (prefers-reduced-motion:reduce) { .auth-gate *, .auth-gate::before, .auth-gate::after { animation:none !important; } }
