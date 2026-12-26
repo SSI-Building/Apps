@@ -245,3 +245,85 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("btnLoadData").addEventListener("click", () => window.PortalRender.renderAll());
   window.PortalRender.renderAll();
 });
+
+window.AutoPaginator = {
+  /**
+   * คำนวณจำนวนแถวต่อหน้าที่พอดีกับพื้นที่ว่างจริงของตารางใน Tab ปัจจุบัน
+   */
+  calcRowsPerPage(scrollBoxEl, fallback = 10) {
+    if (!scrollBoxEl) return fallback;
+    const table = scrollBoxEl.querySelector('table');
+    if (!table) return fallback;
+
+    const boxH = scrollBoxEl.clientHeight;
+    const thead = table.querySelector('thead');
+    const headH = thead ? thead.getBoundingClientRect().height : 40;
+    const availH = boxH - headH - 6;
+    if (availH <= 0) return 1;
+
+    const firstRow = table.querySelector('tbody tr');
+    let rowH = firstRow ? firstRow.getBoundingClientRect().height : 0;
+    if (!rowH || rowH < 24) rowH = 44; // ค่าประมาณเริ่มต้น
+
+    return Math.max(1, Math.floor(availH / rowH));
+  },
+
+  /**
+   * วาดปุ่มเปลี่ยนหน้ามาตรฐานเดียวกันทุก Tab
+   */
+  renderControls(containerEl, { totalItems, currentPage, rowsPerPage, onPageChange }) {
+    if (!containerEl) return;
+    const totalPages = Math.max(1, Math.ceil(totalItems / rowsPerPage));
+    const safePage = Math.min(Math.max(1, currentPage), totalPages);
+    const start = totalItems === 0 ? 0 : (safePage - 1) * rowsPerPage + 1;
+    const end = Math.min(safePage * rowsPerPage, totalItems);
+
+    containerEl.className = 'pagination-bar';
+    containerEl.innerHTML = '';
+
+    const info = document.createElement('div');
+    info.className = 'page-info';
+    info.textContent = `แสดง ${start}–${end} จาก ${totalItems} รายการ (หน้า ${safePage}/${totalPages})`;
+    containerEl.appendChild(info);
+
+    const btnWrap = document.createElement('div');
+    btnWrap.className = 'page-buttons';
+
+    const makeBtn = (label, targetPage, disabled = false, active = false) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = label;
+      btn.disabled = disabled;
+      if (active) btn.classList.add('active');
+      btn.addEventListener('click', () => onPageChange(targetPage));
+      return btn;
+    };
+
+    btnWrap.appendChild(makeBtn('‹ ก่อนหน้า', safePage - 1, safePage <= 1));
+
+    const maxVisible = 5;
+    let from = Math.max(1, safePage - 2);
+    let to = Math.min(totalPages, from + maxVisible - 1);
+    if (to - from < maxVisible - 1) from = Math.max(1, to - maxVisible + 1);
+
+    for (let p = from; p <= to; p++) {
+      btnWrap.appendChild(makeBtn(String(p), p, false, p === safePage));
+    }
+
+    btnWrap.appendChild(makeBtn('ถัดไป ›', safePage + 1, safePage >= totalPages));
+    containerEl.appendChild(btnWrap);
+  },
+
+  /**
+   * ผูก ResizeObserver เพื่อให้ทุก Tab ปรับจำนวนแถวอัตโนมัติเมื่อย่อ/ขยายจอหรือสลับ Tab
+   */
+  observe(scrollBoxEl, onResize) {
+    if (!scrollBoxEl || !('ResizeObserver' in window)) return;
+    let timer = null;
+    const ro = new ResizeObserver(() => {
+      clearTimeout(timer);
+      timer = setTimeout(onResize, 80);
+    });
+    ro.observe(scrollBoxEl);
+  }
+};

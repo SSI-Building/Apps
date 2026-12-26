@@ -11,6 +11,46 @@
   const ROLE = { time: "N1", ot: "N2" };
   const allowed = (kind) => window.PortalAuth.user?.role === ROLE[kind];
   const message = { ot: "กำลังโหลดข้อมูล...", time: "กำลังโหลดข้อมูล..." };
+  const observedBoxes = { ot: null, time: null };
+
+  // คำนวณจำนวนแถวต่อหน้าให้พอดีกับความสูงจริงของกล่องตารางในแต่ละ Tab
+  const getPageSize = (scrollBox) => {
+    const fallback = Math.max(1, Number(window.PortalConfig?.pageSize) || 10);
+    if (window.AutoPaginator && typeof window.AutoPaginator.calcRowsPerPage === "function") {
+      return window.AutoPaginator.calcRowsPerPage(scrollBox, fallback);
+    }
+    if (!scrollBox) return fallback;
+    const table = scrollBox.querySelector("table");
+    if (!table) return fallback;
+    const headH = table.querySelector("thead")?.getBoundingClientRect().height || 40;
+    const availH = scrollBox.clientHeight - headH - 6;
+    if (availH <= 0) return 1;
+    const rowH = table.querySelector("tbody tr")?.getBoundingClientRect().height || 44;
+    return Math.max(1, Math.floor(availH / Math.max(24, rowH)));
+  };
+
+  const ensureScrollObserver = (kind, tbody) => {
+    const scrollBox = tbody?.closest(".table-scroll-box, .table-wrap, .table-responsive") || tbody?.parentElement?.parentElement;
+    if (!scrollBox || scrollBox === observedBoxes[kind]) return;
+    observedBoxes[kind] = scrollBox;
+
+    const rerender = () => {
+      if (state.activeView === kind && state.data[kind]?.length) {
+        if (kind === "ot") window.renderOtView();
+        else window.renderTimeView();
+      }
+    };
+
+    if (window.AutoPaginator && typeof window.AutoPaginator.observe === "function") {
+      window.AutoPaginator.observe(scrollBox, rerender);
+    } else if ("ResizeObserver" in window) {
+      let timer = null;
+      new ResizeObserver(() => {
+        clearTimeout(timer);
+        timer = setTimeout(rerender, 80);
+      }).observe(scrollBox);
+    }
+  };
 
   const load = async (kind) => {
     try {
@@ -44,19 +84,42 @@
         (!f.startDate || r.date >= f.startDate) &&
         (!f.endDate || r.date <= f.endDate))
       .sort((a, b) => (state.sortDesc ? -1 : 1) * `${a.created}`.localeCompare(`${b.created}`));
-    const size = window.PortalConfig.pageSize;
-    state.page = Math.min(state.page, Math.max(1, Math.ceil(rows.length / size)));
 
-    $(`tbody-${kind}`).innerHTML = rows.length
-      ? rows.slice((state.page - 1) * size, state.page * size).map((r) =>
+    const tbody = $(`tbody-${kind}`);
+    ensureScrollObserver(kind, tbody);
+
+    const scrollBox = tbody?.closest(".table-scroll-box, .table-wrap, .table-responsive") || tbody?.parentElement?.parentElement;
+    const size = getPageSize(scrollBox);
+    const totalPages = Math.max(1, Math.ceil(rows.length / size));
+    state.page = Math.min(Math.max(1, Number(state.page) || 1), totalPages);
+
+    const pageRows = rows.slice((state.page - 1) * size, state.page * size);
+    tbody.innerHTML = pageRows.length
+      ? pageRows.map((r) =>
           `<tr>${cells(r).map((v) => `<td>${esc(v || "-")}</td>`).join("")}<td>${statusBadge(r.status)}</td><td>${r.status !== "pending"
             ? `<small title="${esc(r.remark || "")}">ดำเนินการแล้ว${r.approver ? `<br>${esc(r.approver)}` : ""}</small>${r.status === "approved" ? ` <button type="button" class="btn-sm" data-print="${esc(r.id)}" title="พิมพ์ PDF" aria-label="พิมพ์ PDF"><i class="fas fa-print"></i></button>` : ""}`
             : allowed(kind)
               ? `<button type="button" class="btn-sm" data-decide="${esc(r.id)}">พิจารณา</button>`
               : `<small>รอ ${ROLE[kind]}</small>`}</td></tr>`).join("")
       : `<tr><td colspan="${cols}">${esc(message[kind] || "ไม่พบรายการ")}</td></tr>`;
-    window.PortalRender.renderPagination(rows.length);
+
+    const pagerEl = $(`pagination-${kind}`) || $(`${kind}-pagination`);
+    if (pagerEl && window.AutoPaginator && typeof window.AutoPaginator.renderControls === "function") {
+      window.AutoPaginator.renderControls(pagerEl, {
+        totalItems: rows.length,
+        currentPage: state.page,
+        rowsPerPage: size,
+        onPageChange: (nextPage) => {
+          state.page = nextPage;
+          if (kind === "ot") window.renderOtView();
+          else window.renderTimeView();
+        }
+      });
+    } else {
+      window.PortalRender.renderPagination(rows.length);
+    }
   };
+
   window.renderOtView = () => render("ot", 10, (r) => [r.empCode, r.name, r.dept, r.date, r.start, r.end, r.hours, r.reason]);
   window.renderTimeView = () => render("time", 9, (r) => [r.empCode, r.name, r.dept, r.date, r.type, r.time, r.reason]);
 

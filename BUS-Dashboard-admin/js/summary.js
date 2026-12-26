@@ -5,7 +5,43 @@
   const { esc, statusBadge } = window.PortalUtils;
   const view = { mode: "balance", key: "code", asc: true, q: "", page: 1 };
   const keys = ["code", "name", "dept", "al", "sl", "bl", "ot", "missed"];
-  let db = null, shown = [], message = "กำลังโหลดข้อมูล...";
+  let db = null, shown = [], message = "กำลังโหลดข้อมูล...", lastScrollBox = null;
+
+  // คำนวณจำนวนแถวต่อหน้าให้พอดีกับความสูงจริงของกล่องตารางใน Tab สรุปพนักงาน
+  const getPageSize = (scrollBox) => {
+    const fallback = Math.max(1, Number(window.PortalConfig?.pageSize) || 10);
+    if (window.AutoPaginator && typeof window.AutoPaginator.calcRowsPerPage === "function") {
+      return window.AutoPaginator.calcRowsPerPage(scrollBox, fallback);
+    }
+    if (!scrollBox) return fallback;
+    const table = scrollBox.querySelector("table");
+    if (!table) return fallback;
+    const headH = table.querySelector("thead")?.getBoundingClientRect().height || 40;
+    const availH = scrollBox.clientHeight - headH - 6;
+    if (availH <= 0) return 1;
+    const rowH = table.querySelector("tbody tr")?.getBoundingClientRect().height || 44;
+    return Math.max(1, Math.floor(availH / Math.max(24, rowH)));
+  };
+
+  const ensureScrollObserver = (tbody) => {
+    const scrollBox = tbody?.closest(".table-scroll-box, .table-wrap, .table-responsive") || tbody?.parentElement?.parentElement;
+    if (!scrollBox || scrollBox === lastScrollBox) return;
+    lastScrollBox = scrollBox;
+
+    const rerender = () => {
+      if (window.PortalState?.activeView === "summary" && shown.length) draw();
+    };
+
+    if (window.AutoPaginator && typeof window.AutoPaginator.observe === "function") {
+      window.AutoPaginator.observe(scrollBox, rerender);
+    } else if ("ResizeObserver" in window) {
+      let timer = null;
+      new ResizeObserver(() => {
+        clearTimeout(timer);
+        timer = setTimeout(rerender, 80);
+      }).observe(scrollBox);
+    }
+  };
 
   // 480 นาที = 1 วัน
   const time = (m) => {
@@ -40,25 +76,46 @@
         const d = typeof x === "number" ? x - y : x.localeCompare(y, "th", { numeric: true });
         return view.asc ? d : -d;
       });
-    const size = window.PortalConfig.pageSize;
-    const pages = Math.max(1, Math.ceil(shown.length / size));
-    view.page = Math.min(view.page, pages);
 
-    $("tbody-summary").innerHTML = shown.length
-      ? shown.slice((view.page - 1) * size, view.page * size).map((r) => {
+    const tbody = $("tbody-summary");
+    ensureScrollObserver(tbody);
+
+    const scrollBox = tbody?.closest(".table-scroll-box, .table-wrap, .table-responsive") || tbody?.parentElement?.parentElement;
+    const size = getPageSize(scrollBox);
+    const pages = Math.max(1, Math.ceil(shown.length / size));
+    view.page = Math.min(Math.max(1, view.page), pages);
+
+    const pageRows = shown.slice((view.page - 1) * size, view.page * size);
+    tbody.innerHTML = pageRows.length
+      ? pageRows.map((r) => {
           const c = cells(r).map(esc);
           c[1] = `<button type="button" class="name-link">${c[1]}</button>`;
           return `<tr class="clickable" data-code="${esc(r.code)}">${c.map((v) => `<td>${v}</td>`).join("")}</tr>`;
         }).join("")
       : `<tr><td colspan="8">${esc(message || "ไม่พบพนักงาน")}</td></tr>`;
 
-    $("sumInfo").textContent = `${title()} · ${shown.length} คน · หน้า ${view.page}/${pages}`;
-    $("sumPrev").disabled = view.page <= 1;
-    $("sumNext").disabled = view.page >= pages;
+    if ($("sumInfo")) $("sumInfo").textContent = `${title()} · ${shown.length} คน · หน้า ${view.page}/${pages}`;
+    if ($("sumPrev")) $("sumPrev").disabled = view.page <= 1;
+    if ($("sumNext")) $("sumNext").disabled = view.page >= pages;
+
+    // รองรับแถบเปลี่ยนหน้ามาตรฐาน AutoPaginator หากมี container ใน HTML
+    const pagerEl = $("pagination-summary") || $("summary-pagination");
+    if (pagerEl && window.AutoPaginator && typeof window.AutoPaginator.renderControls === "function") {
+      window.AutoPaginator.renderControls(pagerEl, {
+        totalItems: shown.length,
+        currentPage: view.page,
+        rowsPerPage: size,
+        onPageChange: (nextPage) => {
+          view.page = nextPage;
+          draw();
+        }
+      });
+    }
+
     document.querySelectorAll("#view-summary th").forEach((th, i) =>
       th.setAttribute("aria-sort", keys[i] === view.key ? (view.asc ? "ascending" : "descending") : "none"));
-    $("sumSort").value = view.key;
-    $("sumDir").textContent = view.asc ? "น้อย → มาก" : "มาก → น้อย";
+    if ($("sumSort")) $("sumSort").value = view.key;
+    if ($("sumDir")) $("sumDir").textContent = view.asc ? "น้อย → มาก" : "มาก → น้อย";
   };
 
   window.PortalRender.renderSummaryView = () => {
@@ -134,8 +191,8 @@
   $("sumSearch").addEventListener("input", (e) => { view.q = e.target.value.trim().toLowerCase(); reset(); });
   $("sumSort").addEventListener("change", (e) => { view.key = e.target.value; reset(); });
   $("sumDir").addEventListener("click", () => { view.asc = !view.asc; reset(); });
-  $("sumPrev").addEventListener("click", () => { view.page--; draw(); });
-  $("sumNext").addEventListener("click", () => { view.page++; draw(); });
+  if ($("sumPrev")) $("sumPrev").addEventListener("click", () => { view.page--; draw(); });
+  if ($("sumNext")) $("sumNext").addEventListener("click", () => { view.page++; draw(); });
   document.querySelectorAll("#view-summary th").forEach((th, i) => {
     th.tabIndex = 0;
     const pick = () => {
