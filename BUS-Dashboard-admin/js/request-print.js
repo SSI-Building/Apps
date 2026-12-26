@@ -1,53 +1,158 @@
-// พิมพ์ใบ OT / ใบลืมบันทึกเวลา ที่อนุมัติแล้ว (ใช้ฟอนต์จาก font.js และชื่อบริษัทจาก leave-print.js)
+// พิมพ์ใบ OT / ใบลืมบันทึกเวลา ที่อนุมัติแล้ว (ใช้ฟอนต์จาก font.js)
 window.printRequest = (kind, r) => {
   const font = window.FONT_BASE64;
   if (!font) throw new Error("ยังไม่มีฟอนต์ใน js/font.js");
-  const doc = new window.jspdf.jsPDF();
+
+  const doc = new window.jspdf.jsPDF({ unit: "mm", format: "a4" });
   doc.addFileToVFS("Sarabun-Regular.ttf", font);
   doc.addFont("Sarabun-Regular.ttf", "Sarabun", "normal");
   doc.setFont("Sarabun");
-  const center = { align: "center" };
-  const text = (t, x, y, o) => doc.text(String(t || "-"), x, y, o);
+
+  const isOt = kind === "ot";
+  const prefix = String(r.empCode || "").trim().charAt(0).toUpperCase();
+  const [company, address] = COMPANIES[prefix] || ["", ""];
+  const orgName = company || "-";
   const thaiDate = (v) => formatDateThailand(String(v || "").replace(" ", "T"));
+  const safe = (v) => String(v || "-");
 
-  const [company, address] = COMPANIES[String(r.empCode)[0]] || ["", ""];
-  if (company) {
-    doc.setFontSize(20); text(company, 105, 16, center);
-    doc.setFontSize(11); text(address, 105, 22, center);
+  const left = 15;
+  const right = 195;
+  const width = right - left;
+  const centerX = (left + right) / 2;
+
+  const drawText = (val, x, y, opts) => doc.text(safe(val), x, y, opts);
+
+  // 1. กล่องหัวกระดาษด้านบน (ซ้าย: ชื่อบริษัท/ที่อยู่, ขวา: เลขที่เอกสาร/วันที่/สถานะ)
+  const headerTop = 12;
+  const headerH = 26;
+  const metaW = 58;
+  const companyW = width - metaW;
+
+  doc.setDrawColor(40, 40, 40);
+  doc.setLineWidth(0.35);
+  doc.rect(left, headerTop, companyW, headerH);
+  doc.rect(left + companyW, headerTop, metaW, headerH);
+
+  doc.setFontSize(13.5);
+  const companyLines = doc.splitTextToSize(orgName, companyW - 8);
+  drawText(companyLines, left + 4, headerTop + 8);
+
+  if (address) {
+    doc.setFontSize(8.5);
+    doc.setTextColor(70, 70, 70);
+    const addrLines = doc.splitTextToSize(address, companyW - 8);
+    doc.text(addrLines, left + 4, headerTop + 8 + companyLines.length * 5.2 + 1);
+    doc.setTextColor(0, 0, 0);
   }
-  doc.setFontSize(18);
-  text(kind === "ot" ? "ใบขออนุมัติทำงานล่วงเวลา (OT)" : "ใบขอปรับปรุงเวลา (ลืมบันทึกเวลา)", 105, 36, center);
 
-  const rows = [
-    ["เลขที่คำขอ", r.id], ["ชื่อ - สกุล", r.name], ["รหัสพนักงาน", r.empCode], ["แผนก / ฝ่าย", r.dept],
-    ["วันที่ยื่นคำขอ", thaiDate(r.created)],
-    ...(kind === "ot"
-      ? [["วันที่ทำ OT", thaiDate(r.date)], ["เวลา", `${r.start || "-"} - ${r.end || "-"}`], ["รวมชั่วโมง", `${r.hours} ชั่วโมง`]]
-      : [["วันที่เกิดเหตุ", thaiDate(r.date)], ["ประเภทรอบ", r.type], ["เวลาที่ขอปรับ", r.time]]),
-    [kind === "ot" ? "รายละเอียดงาน" : "เหตุผล", r.reason], ["ความเห็นผู้อนุมัติ", r.remark]
-  ];
-  doc.setFontSize(14);
-  let y = 50;
-  rows.forEach(([label, value]) => {
-    const lines = doc.splitTextToSize(String(value || "-"), 125);
-    const height = 4 + lines.length * 7;
-    doc.rect(15, y, 50, height);
-    doc.rect(65, y, 130, height);
-    text(label, 19, y + 7.5);
-    doc.text(lines, 68, y + 7.5);
-    y += height;
-  });
+  const metaX = left + companyW + 3;
+  doc.setFontSize(9.5);
+  drawText(`เลขที่เอกสาร: ${safe(r.id)}`, metaX, headerTop + 7.5);
+  drawText(`วันที่ยื่นคำขอ: ${thaiDate(r.created)}`, metaX, headerTop + 14.5);
+  const statusText = r.status === "approved" ? "อนุมัติแล้ว / Approved" : safe(r.status);
+  drawText(`สถานะ: ${statusText}`, metaX, headerTop + 21.5);
 
-  // ช่องลงชื่อ
-  y += 25;
-  const sign = (x, name, role, date) => {
-    text("ลงชื่อ ..................................................", x, y, center);
-    text(`( ${name || "-"} )`, x, y + 9, center);
-    text(role, x, y + 17, center);
-    text(`วันที่ ${date || "........................"}`, x, y + 25, center);
+  // 2. ชื่อฟอร์ม
+  let y = 49;
+  doc.setFontSize(17);
+  drawText(isOt ? "ใบขออนุมัติทำงานล่วงเวลา (OT)" : "ใบขอปรับปรุงเวลา (ลืมบันทึกเวลา)", centerX, y, { align: "center" });
+
+  y += 6.5;
+  doc.setFontSize(10);
+  doc.setTextColor(80, 80, 80);
+  drawText(
+    isOt ? "OVERTIME REQUEST FORM" : "TIME ADJUSTMENT REQUEST FORM (FORGOT TO CLOCK IN/OUT)",
+    centerX,
+    y,
+    { align: "center" }
+  );
+  doc.setTextColor(0, 0, 0);
+
+  // ฟังก์ชันวาดตารางแต่ละหมวด
+  const labelW = 48;
+  const valueW = width - labelW;
+
+  const drawSectionTable = (title, rows) => {
+    y += 10;
+    doc.setFontSize(12);
+    drawText(title, left, y);
+    y += 3;
+
+    rows.forEach(([label, value]) => {
+      doc.setFontSize(11.5);
+      const lines = doc.splitTextToSize(safe(value), valueW - 8);
+      const rowH = Math.max(9.5, lines.length * 5.8 + 4);
+
+      doc.setFillColor(244, 246, 249);
+      doc.rect(left, y, labelW, rowH, "FD");
+      doc.setFillColor(255, 255, 255);
+      doc.rect(left + labelW, y, valueW, rowH, "FD");
+
+      drawText(label, left + 4, y + 6.5);
+      doc.text(lines, left + labelW + 4, y + 6.5);
+      y += rowH;
+    });
   };
-  sign(55, r.name, "ผู้ขออนุมัติ", thaiDate(r.created));
-  sign(155, r.approver, `ผู้อนุมัติ (${kind === "ot" ? "N2" : "N1"})`, thaiDate(r.approvedAt));
 
-  if (!window.open(URL.createObjectURL(doc.output("blob")), "_blank")) doc.save(`${r.id}.pdf`);
+  // 3. หมวดข้อมูลผู้ขออนุมัติ
+  drawSectionTable(isOt ? "ข้อมูลผู้ขออนุมัติ" : "ข้อมูลผู้ขอปรับปรุงเวลา", [
+    ["เลขที่คำขอ", r.id],
+    ["ชื่อ - สกุล", r.name],
+    ["รหัสพนักงาน", r.empCode],
+    ["สังกัด", orgName]
+  ]);
+
+  // 4. หมวดรายละเอียด
+  drawSectionTable(
+    isOt ? "รายละเอียดการทำงานล่วงเวลา" : "รายละเอียดการขอปรับปรุงเวลา",
+    isOt
+      ? [
+          ["วันที่ยื่นคำขอ", thaiDate(r.created)],
+          ["วันที่ปฏิบัติงาน OT", thaiDate(r.date)],
+          ["เวลาปฏิบัติงาน", `${safe(r.start)} - ${safe(r.end)}`],
+          ["รวมจำนวนชั่วโมง", `${safe(r.hours)} ชั่วโมง`],
+          ["รายละเอียดงาน", r.reason],
+          ["ความเห็นผู้อนุมัติ / ข้อเสนอแนะ", r.remark]
+        ]
+      : [
+          ["วันที่ยื่นคำขอ", thaiDate(r.created)],
+          ["วันที่เกิดเหตุ", thaiDate(r.date)],
+          ["ประเภทรอบ", r.type],
+          ["เวลาที่ขอปรับ", r.time],
+          ["เหตุผล", r.reason],
+          ["ความเห็นผู้อนุมัติ / ข้อเสนอแนะ", r.remark]
+        ]
+  );
+
+  // 5. การลงนามและอนุมัติ (1 คน)
+  y += 10;
+  doc.setFontSize(12);
+  drawText("การลงนามและอนุมัติ", left, y);
+  y += 3;
+
+  const signBoxH = 36;
+  doc.rect(left, y, width, signBoxH);
+
+  doc.setFontSize(11.5);
+  drawText("ลงชื่อ ...................................................... ผู้ขออนุมัติ", centerX - 18, y + 10, { align: "center" });
+  drawText(`( ${safe(r.name)} )`, centerX, y + 17.5, { align: "center" });
+  drawText("ตำแหน่ง: พนักงาน", left + 22, y + 25.5);
+  drawText(`วันที่: ${thaiDate(r.created)}`, left + 22, y + 32);
+
+  // 6. ฟุตเตอร์
+  const footerY = 282;
+  doc.setFontSize(9.5);
+  doc.setTextColor(80, 80, 80);
+  drawText(isOt ? "FM-HR-OT-001 Rev.02" : "FM-HR-TM-002 Rev.02", left, footerY);
+  drawText(
+    isOt ? "แบบฟอร์มใบขออนุมัติทำงานล่วงเวลา (OT)" : "แบบฟอร์มใบขอปรับปรุงเวลา (ลืมบันทึกเวลา)",
+    right,
+    footerY,
+    { align: "right" }
+  );
+  doc.setTextColor(0, 0, 0);
+
+  if (!window.open(URL.createObjectURL(doc.output("blob")), "_blank")) {
+    doc.save(`${r.id}.pdf`);
+  }
 };
