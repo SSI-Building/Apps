@@ -24,11 +24,34 @@
   #aiLog .opts { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px; }
   #aiForm { display:flex; gap:6px; padding:8px; border-top:1px solid var(--line); }
   #aiForm input { flex:1; min-width:0; }
+  #aiBox header, #aiBox .me { background:#2c3e50 !important; }
+  #aiBox header button { width:28px; height:28px; border-radius:50%; background:rgba(255,255,255,.15); margin-left:6px; }
+  #aiLog { background:#ecf0f1; }
+  #aiLog div.msg { background:#f8fafc; border:1px solid var(--line); }
+  #aiLog div.me { color:#fff; }
+  #aiChips { display:flex; flex:none; gap:6px; overflow-x:auto; padding:8px; border-top:1px solid var(--line); }
+  #aiChips button { flex:none; border-radius:20px; }
+  #aiForm input { border-radius:22px; }
+  #aiForm button { flex:none; width:40px; height:40px; border-radius:50%; background:#2c3e50; color:#fff; }
+  .ai-chart { border-radius:22px !important; }
+  .ai-chart h3 { margin:0; text-align:left; font-size:1.2rem; }
+  .ai-chart p { text-align:left; font-size:.85rem; color:var(--muted); }
+  .ai-tabs { display:flex; gap:4px; padding:4px; background:#f1f5f9; border-radius:12px; }
+  .ai-tabs button { flex:1; border:0; background:none; padding:9px; border-radius:9px; font:inherit; font-size:.85rem; cursor:pointer; }
+  .ai-tabs button.on { background:#fff; box-shadow:var(--shadow); font-weight:600; }
+  #aiPie { height:300px; margin-top:12px; }
+  #aiPie[hidden] { display:none; }
+  #aiTop { height:300px; overflow:auto; margin-top:12px; text-align:left; font-size:.88rem; }
+  #aiTop details { border:1px solid var(--line); border-radius:10px; padding:8px 10px; margin-bottom:6px; }
+  #aiTop summary b { float:right; }
+  .ai-stats { display:flex; justify-content:space-around; border-top:1px solid var(--line); margin-top:12px; padding-top:10px; font-size:.8rem; color:var(--muted); }
+  .ai-stats b { display:block; font-size:1.15rem; color:#3498db; }
   </style>
   <button type="button" id="aiFab" aria-label="AI ผู้ช่วย"><i class="fas fa-robot"></i><b id="aiBadge" hidden style="position:absolute;top:-4px;right:-4px;background:#e11d48;border-radius:9px;padding:0 6px;font-size:11px"></b></button>
   <section id="aiBox" hidden aria-label="AI ผู้ช่วย">
-    <header><strong>AI ผู้ช่วย</strong><button type="button" id="aiClose" aria-label="ปิด"><i class="fas fa-xmark"></i></button></header>
+    <header><strong><i class="fas fa-robot"></i> AI ผู้ช่วยใบลา</strong><span><button type="button" id="aiClear" aria-label="ล้างแชท"><i class="fas fa-trash-can"></i></button><button type="button" id="aiClose" aria-label="ปิด"><i class="fas fa-xmark"></i></button></span></header>
     <div id="aiLog" aria-live="polite"></div>
+    <div id="aiChips"><button type="button" class="btn-sm">📈 กราฟเดือนนี้</button><button type="button" class="btn-sm">⚡ งานรอฉันอนุมัติ</button><button type="button" class="btn-sm">📊 สรุปตัวเลข</button><button type="button" class="btn-sm">✅ อนุมัติ</button><button type="button" class="btn-sm">🖨️ พิมพ์</button></div>
     <form id="aiForm"><input id="aiInput" autocomplete="off" placeholder="พิมพ์คำถามหรือคำสั่ง" /><button class="btn-sm"><i class="fas fa-paper-plane"></i></button></form>
   </section>`);
 
@@ -149,22 +172,47 @@
     el.onload = ok; el.onerror = () => no(new Error("โหลดกราฟไม่ได้"));
     document.head.append(el);
   });
+  const COLORS = ["#3498db", "#2ecc71", "#f39c12", "#9b59b6", "#e74c3c"];
+  const sliceText = { id: "sliceText", afterDatasetsDraw(c) {
+    const v = c.data.datasets[0].data, sum = v.reduce((a, b) => a + b, 0), g = c.ctx;
+    g.save(); g.fillStyle = "#fff"; g.textAlign = "center"; g.font = "bold 12px 'IBM Plex Sans Thai'";
+    c.getDatasetMeta(0).data.forEach((arc, i) => {
+      if (!v[i] || v[i] / sum < 0.05) return;
+      const { x, y } = arc.tooltipPosition();
+      g.fillText(v[i], x, y - 3); g.fillText(`(${Math.round((v[i] / sum) * 100)}%)`, x, y + 12);
+    });
+    g.restore();
+  } };
   const chart = async (mode = "type") => {
-    const month = today().slice(0, 7);
-    const rows = data().leave.filter((x) => day(x.date).startsWith(month));
-    if (mode === "top") {
-      const who = {};
-      rows.forEach((x) => (who[x.name] ||= []).push(x));
-      const esc = window.PortalUtils.esc;
-      return Swal.fire({ title: `ลามากสุด ${month}`, html: Object.entries(who).sort((a, b) => b[1].length - a[1].length).map(([n, l], i) => `<details style="text-align:left"><summary>${i + 1}. ${esc(n)} (${l.length} ครั้ง)</summary><small>${l.map((x) => esc(`${x.type} ${day(x.date)} ${x.raw[12] || ""} ${x.raw[14] === "มี" ? "(มีเอกสาร)" : ""}`)).join("<br>")}</small></details>`).join("") || "ไม่มีข้อมูล" });
-    }
     await lib();
-    const s = stats(), sick = rows.filter((x) => x.type.startsWith("SL")), doc = sick.filter((x) => x.raw[14] === "มี").length;
-    const [labels, values] = mode === "status"
-      ? [["อนุมัติ", "รอ N1", "รอ N2", "รอ N3", "ไม่อนุมัติ"], [s.approved, s.waitN1, s.waitN2, s.waitN3, s.rejected]]
-      : [["พักร้อน", "ป่วยมีใบรับรอง", "ป่วยไม่มีใบรับรอง", "กิจ"], [s.AL, doc, sick.length - doc, s.BL]];
-    const sum = values.reduce((a, b) => a + b, 0) || 1;
-    Swal.fire({ title: `กราฟการลา ${month} (${s.total})`, html: '<canvas id="aiChart"></canvas>', didOpen: () => new Chart($("aiChart"), { type: "pie", data: { labels: labels.map((l, i) => `${l} ${values[i]} (${Math.round((values[i] / sum) * 100)}%)`), datasets: [{ data: values, backgroundColor: ["#4350e6", "#22c55e", "#f59e0b", "#8b5cf6", "#e11d48"] }] }, options: { plugins: { legend: { position: "bottom" } } } }) });
+    const month = today().slice(0, 7), s = stats(), { esc } = window.PortalUtils;
+    const name = new Date(`${month}-01T00:00`).toLocaleDateString("th-TH", { month: "long", year: "numeric" });
+    const rows = data().leave.filter((x) => day(x.date).startsWith(month));
+    const sick = rows.filter((x) => x.type.startsWith("SL")), doc = sick.filter((x) => x.raw[14] === "มี").length;
+    let pie;
+    const draw = (m) => {
+      pie?.destroy();
+      document.querySelectorAll("[data-chart]").forEach((b) => b.classList.toggle("on", b.dataset.chart === m));
+      $("aiPie").hidden = m === "top"; $("aiTop").hidden = m !== "top";
+      if (m === "top") {
+        const who = {};
+        rows.forEach((x) => (who[x.name] ||= []).push(x));
+        $("aiTop").innerHTML = Object.entries(who).sort((a, b) => b[1].length - a[1].length).map(([n, l], i) => `<details><summary>${["🥇", "🥈", "🥉"][i] || i + 1} ${esc(n)} <b>ลา ${l.length} ครั้ง</b></summary><small>${l.map((x) => esc(`${x.type} ${day(x.date)} (${x.raw[12] || "-"})${x.raw[14] === "มี" ? " 📎" : ""}`)).join("<br>")}</small></details>`).join("") || "ยังไม่มีการลาในเดือนนี้";
+        return;
+      }
+      const [labels, values] = m === "status"
+        ? [["อนุมัติครบแล้ว", "รอคิว N1", "รอคิว N2", "รอคิว N3", "ไม่อนุมัติ"], [s.approved, s.waitN1, s.waitN2, s.waitN3, s.rejected]]
+        : [["ลาพักร้อน (AL)", "ลาป่วย (มีใบรับรอง)", "ลาป่วย (ไม่มีใบรับรอง)", "ลากิจ (BL)"], [s.AL, doc, sick.length - doc, s.BL]];
+      pie = new Chart($("aiCanvas"), { type: "pie", plugins: [sliceText], data: { labels, datasets: [{ data: values, backgroundColor: COLORS, borderColor: "#fff" }] }, options: { maintainAspectRatio: false, plugins: { legend: { position: "bottom", labels: { usePointStyle: true } } } } });
+    };
+    const stat = [["ทั้งหมดเดือนนี้", s.total], ["อนุมัติแล้ว", s.approved], ["รออนุมัติ", s.waitN1 + s.waitN2 + s.waitN3], ["ไม่อนุมัติ", s.rejected]];
+    Swal.fire({ width: 600, showConfirmButton: false, showCloseButton: true, customClass: { popup: "ai-chart" },
+      html: `<h3>📊 กราฟสรุปการลา เดือน${name}</h3><p>คัดกรองเฉพาะข้อมูลในเดือน${name} (รวมทั้งสิ้น ${s.total} รายการ)</p>
+      <div class="ai-tabs"><button data-chart="type">🏷️ ประเภทการลา</button><button data-chart="status">⏳ สถานะอนุมัติ</button><button data-chart="top">🏆 ลามากสุด</button></div>
+      <div id="aiPie"><canvas id="aiCanvas"></canvas></div><div id="aiTop"></div>
+      <div class="ai-stats">${stat.map(([l, v]) => `<div>${l}<b>${v}</b></div>`).join("")}</div>`,
+      didOpen: (p) => { p.querySelectorAll("[data-chart]").forEach((b) => (b.onclick = () => draw(b.dataset.chart))); draw(mode); },
+      willClose: () => pie?.destroy() });
   };
 
   const token = async (renew) => {
@@ -246,8 +294,10 @@
       else if (m) await print(m[1], m[2]);
       else if (PRINT[text.replace("พิมพ์ ", "")]) await print(text.replace("พิมพ์ ", ""));
       else if (/^(ช่วย)?(ปริ้น|พิมพ์)(หน่อย)?$/.test(text)) say("พิมพ์ใบลากลุ่มไหนครับ", false, Object.keys(PRINT).map((k) => `พิมพ์ ${k}`));
-      else if (/กราฟ|ชาร์ต|แผนภูมิ|chart/i.test(text)) await chart(/มากสุด|อันดับ/.test(text) ? "top" : /สถานะ|คิว/.test(text) ? "status" : "type");
-      else if (/ลามากสุด/.test(text)) await chart("top");
+      else if (/กราฟ|ชาร์ต|แผนภูมิ|chart|ลามากสุด/i.test(text)) {
+        await chart(/มากสุด|อันดับ/.test(text) ? "top" : /สถานะ|คิว/.test(text) ? "status" : "type");
+        say("📊 เปิดกราฟสรุปข้อมูลเดือนปัจจุบันให้แล้วครับ");
+      }
       else if (/^สรุป/.test(text)) summary();
       else if (/รีเฟรช|โหลดใหม่/.test(text)) { await reload(); say("โหลดข้อมูลล่าสุดแล้วครับ"); }
       else if (/รีเซ็ต|ล้างค่า|แสดงทั้งหมด/.test(text)) { queue = ""; person = ""; await run({ action: "reset" }); }
@@ -284,9 +334,14 @@
   $("aiFab").onclick = () => {
     $("aiBox").hidden = !$("aiBox").hidden;
     if (!$("aiBox").hidden && !$("aiLog").children.length)
-      say(`สวัสดีครับ มีใบลารอคิวคุณ ${mine().length} รายการ`, false, ["งานของฉัน", "สรุปเดือนนี้", "กราฟ", "กราฟสถานะ", "ลามากสุด", "อนุมัติ", "พิมพ์", "ล้างแชท"]);
+      say(`สวัสดีครับ มีใบลารอคิวคุณ ${mine().length} รายการ`, false, []);
     $("aiBadge").hidden = true;
   };
+  $("aiChips").onclick = (e) => {
+    const b = e.target.closest("button");
+    if (b) send(b.textContent.replace(/^\S+ /, ""));
+  };
+  $("aiClear").onclick = () => send("ล้างแชท");
   $("aiClose").onclick = () => ($("aiBox").hidden = true);
   $("aiForm").onsubmit = (e) => {
     e.preventDefault();

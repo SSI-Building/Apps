@@ -26,7 +26,8 @@
   @media screen and (max-width:1100px) { #view-employees:not([hidden]) { grid-template-rows:minmax(0,38%) minmax(0,1fr); } }
   @media screen and (max-width:760px) { .summary-strip { grid-template-columns:repeat(4,1fr); gap:4px; font-size:.7rem; } }
   .portal-table .row-actions { flex-wrap:nowrap; }
-  #paginationBar .page-btn { min-width:32px; padding:5px 9px; }
+  #paginationBar { flex-wrap:nowrap; justify-content:safe center; overflow-x:auto; min-height:44px; scrollbar-width:thin; }
+  #paginationBar .page-btn { flex:0 0 auto; min-width:32px; padding:5px 9px; }
   @media screen and (min-width:761px) {
     .portal-table td:not(:last-child) { white-space:nowrap; }
     #employeeForm { overflow:hidden; padding:10px 14px; }
@@ -46,9 +47,11 @@
   const show = () => {
     const n = pages.length, p = (page[view()] = Math.min(Math.max(page[view()] || 1, 1), n || 1));
     pages.forEach((rows, i) => rows.forEach((tr) => (tr.hidden = i !== p - 1)));
-    bar.hidden = !n;
+    bar.hidden = false;
     const btn = (i, label, off) => `<button type="button" class="page-btn ${label === p ? "active" : ""}" data-pg="${i}" ${off ? "disabled" : ""}>${label}</button>`;
     bar.innerHTML = btn(p - 1, "‹", p <= 1) + pages.map((_, i) => btn(i + 1, i + 1)).join("") + btn(p + 1, "›", p >= n);
+    const on = bar.querySelector(".active");
+    if (on) bar.scrollLeft = on.offsetLeft - bar.offsetLeft - bar.clientWidth / 2;
   };
 
   // ย่อฟอร์มเพิ่มพนักงานให้พอดีความสูง ไม่ต้องมีแถบเลื่อน
@@ -65,6 +68,7 @@
   const fit = () => {
     queued = false;
     fitForm();
+    bar.hidden = false; // จองที่ไว้ก่อนวัด
     const box = panel().querySelector(".table-scroll-box");
     const rows = [...box.querySelectorAll("tbody tr")];
     rows.forEach((tr) => { tr.hidden = false; tr.style.height = ""; });
@@ -75,7 +79,7 @@
     pages = [];
     rows.forEach((tr) => {
       const h = tr.getBoundingClientRect().height + (parseFloat(getComputedStyle(tr).marginBottom) || 0);
-      if (!pages.length || used + h > room) { pages.push([]); used = 0; }
+      if (!pages.length || (used + h > room && pages[pages.length - 1].length >= 3)) { pages.push([]); used = 0; }
       pages[pages.length - 1].push(tr);
       used += h;
     });
