@@ -1,18 +1,28 @@
 // พิมพ์ใบ OT / ใบลืมบันทึกเวลา ที่อนุมัติแล้ว (ใช้ฟอนต์จาก font.js)
-// หัวกระดาษ (โลโก้อยู่ใน js/logo.js)
-const HEAD_TH = "บริษัท สหวิริยาสตีลอินดัสตรี จำกัด (มหาชน)";
-const HEAD_EN = "SAHAVIRIYA STEEL INDUSTRIES PUBLIC COMPANY LIMITED";
+const LOGO_SRC = window.SSI_LOGO_BASE64 || "./assets/LogoSSI.svg";
 
-function loadLogoImage(src) {
-  if (!src) return Promise.resolve(null);
+async function loadLogoImage(src) {
+  if (!src) return null;
+  if (src.startsWith("data:image/svg+xml")) {
+    const svgText = decodeURIComponent(src.split(",")[1] || "");
+    const blob = new Blob([svgText], { type: "image/svg+xml;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    try {
+      return await loadLogoImage(url);
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
   return new Promise((resolve) => {
     const img = new Image();
+    img.crossOrigin = "anonymous";
     img.onload = () => {
       const canvas = document.createElement("canvas");
       canvas.width = img.naturalWidth || 512;
       canvas.height = img.naturalHeight || 512;
-      canvas.getContext("2d").drawImage(img, 0, 0);
-      resolve({ data: canvas.toDataURL("image/png"), ratio: canvas.width / canvas.height });
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      resolve(canvas.toDataURL("image/png"));
     };
     img.onerror = () => resolve(null);
     img.src = src;
@@ -23,9 +33,7 @@ window.printRequest = async (kind, r) => {
   const font = window.FONT_BASE64;
   if (!font) throw new Error("ยังไม่มีฟอนต์ใน js/font.js");
 
-  // เปิดหน้าต่างไว้ก่อน เบราว์เซอร์จะได้ไม่บล็อกหลังรอโหลดโลโก้
-  const preview = window.open("", "_blank");
-  const logo = await loadLogoImage(window.SSI_LOGO_BASE64);
+  const logoPng = await loadLogoImage(LOGO_SRC);
 
   const doc = new window.jspdf.jsPDF({ unit: "mm", format: "a4" });
   doc.addFileToVFS("Sarabun-Regular.ttf", font);
@@ -34,7 +42,8 @@ window.printRequest = async (kind, r) => {
 
   const isOt = kind === "ot";
   const prefix = String(r.empCode || "").trim().charAt(0).toUpperCase();
-  const orgName = COMPANIES[prefix]?.[0] || "-";
+  const [company, address] = COMPANIES[prefix] || ["", ""];
+  const orgName = company || "-";
   const thaiDate = (v) => formatDateThailand(String(v || "").replace(" ", "T"));
   const safe = (v) => String(v || "-");
 
@@ -56,22 +65,27 @@ window.printRequest = async (kind, r) => {
   doc.rect(left, headerTop, companyW, headerH);
   doc.rect(left + companyW, headerTop, metaW, headerH);
 
-  // โลโก้จัดให้อยู่ในกรอบ 18x18 มม. โดยคงสัดส่วน
-  if (logo) {
-    const w = Math.min(18, 18 * logo.ratio), h = w / logo.ratio;
-    doc.addImage(logo.data, "PNG", left + 4 + (18 - w) / 2, headerTop + (headerH - h) / 2, w, h);
+  const logoSize = 18;
+  const logoX = left + 4;
+  const logoY = headerTop + (headerH - logoSize) / 2;
+  if (logoPng) {
+    doc.addImage(logoPng, "PNG", logoX, logoY, logoSize, logoSize);
   }
 
-  const textLeftX = logo ? left + 26 : left + 4;
-  const textMaxW = companyW - (textLeftX - left) - 3;
-  const fit = (val, size, y) => {
-    doc.setFontSize(size);
-    const w = doc.getTextWidth(val);
-    if (w > textMaxW) doc.setFontSize((size * textMaxW) / w);
-    doc.text(val, textLeftX, y);
-  };
-  fit(HEAD_TH, 13.5, headerTop + 12);
-  fit(HEAD_EN, 9, headerTop + 18.5);
+  const textLeftX = logoPng ? logoX + logoSize + 4 : left + 4;
+  const textMaxW = companyW - (textLeftX - left) - 4;
+
+  doc.setFontSize(12.5);
+  const companyLines = doc.splitTextToSize(orgName, textMaxW);
+  drawText(companyLines, textLeftX, headerTop + 8);
+
+  if (address) {
+    doc.setFontSize(8.2);
+    doc.setTextColor(70, 70, 70);
+    const addrLines = doc.splitTextToSize(address, textMaxW);
+    doc.text(addrLines, textLeftX, headerTop + 8 + companyLines.length * 4.8 + 1);
+    doc.setTextColor(0, 0, 0);
+  }
 
   const metaX = left + companyW + 3;
   doc.setFontSize(9.5);
@@ -162,21 +176,10 @@ window.printRequest = async (kind, r) => {
   doc.rect(left, y, width, signBoxH);
 
   doc.setFontSize(11.5);
-  const signLine = ".............................................";
-  const signBlock = (x, role, name, position, date, signedName) => {
-    drawText(`ลงชื่อ ${signLine} ${role}`, x, y + 10.5, { align: "center" });
-    if (signedName) {
-      // วางชื่อไว้กลางเส้นประ
-      const total = doc.getTextWidth(`ลงชื่อ ${signLine} ${role}`);
-      const lineMid = x - total / 2 + doc.getTextWidth("ลงชื่อ ") + doc.getTextWidth(signLine) / 2;
-      drawText(signedName, lineMid, y + 9.5, { align: "center" });
-    }
-    drawText(`( ${safe(name)} )`, x, y + 17.5, { align: "center" });
-    drawText(`ตำแหน่ง: ${position}`, x, y + 24.5, { align: "center" });
-    drawText(`วันที่: ${date}`, x, y + 31.5, { align: "center" });
-  };
-  signBlock(left + width / 4, "ผู้ขออนุมัติ", r.name, "พนักงาน", thaiDate(r.created));
-  signBlock(left + (width * 3) / 4, "ผู้อนุมัติ", r.approver, `ผู้อนุมัติระดับ ${isOt ? "N2" : "N1"}`, thaiDate(r.approvedAt) || "-", r.approver);
+  drawText("ลงชื่อ ...................................................... ผู้ขออนุมัติ", centerX, y + 10.5, { align: "center" });
+  drawText(`( ${safe(r.name)} )`, centerX, y + 17.5, { align: "center" });
+  drawText("ตำแหน่ง: พนักงาน", centerX, y + 24.5, { align: "center" });
+  drawText(`วันที่: ${thaiDate(r.created)}`, centerX, y + 31.5, { align: "center" });
 
   // 6. ฟุตเตอร์
   const footerY = 282;
@@ -191,6 +194,7 @@ window.printRequest = async (kind, r) => {
   );
   doc.setTextColor(0, 0, 0);
 
-  if (preview) preview.location = URL.createObjectURL(doc.output("blob"));
-  else doc.save(`${r.id}.pdf`);
+  if (!window.open(URL.createObjectURL(doc.output("blob")), "_blank")) {
+    doc.save(`${r.id}.pdf`);
+  }
 };
