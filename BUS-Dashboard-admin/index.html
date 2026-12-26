@@ -26,7 +26,6 @@
       <div class="auth-badge"><i class="fas fa-calendar-check"></i></div>
       <h2>BUS EasyLeave</h2>
       <p class="auth-sub">ระบบจัดการและอนุมัติการลา</p>
-      <ol class="auth-steps" aria-label="ลำดับการอนุมัติ"><li>N1</li><li>N2</li><li>N3</li></ol>
       <p id="authText" role="status">กำลังตรวจสอบบัญชี LINE...</p>
       <button type="button" id="btnLineLogin" class="btn-line" hidden><i class="fab fa-line"></i> เข้าสู่ระบบด้วย LINE</button>
       <button type="button" id="btnLineSwitch" class="btn-light-outline" hidden>ออกจากระบบ LINE</button>
@@ -357,6 +356,8 @@
     <div class="modal-card">
       <div class="modal-head"><h3>ยืนยันการลบ</h3></div>
       <p id="deleteText"></p>
+      <label for="deletePassword">รหัสผ่านสำหรับยืนยันการลบ</label>
+      <input type="password" id="deletePassword" autocomplete="new-password" />
       <div class="modal-foot"><button type="button" class="btn-light-outline" data-close="deleteModal">ยกเลิก</button><button type="button" class="btn-danger" id="confirmDelete">ยืนยันลบ</button></div>
     </div>
   </div>
