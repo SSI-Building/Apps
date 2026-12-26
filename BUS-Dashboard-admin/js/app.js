@@ -69,7 +69,6 @@ function annualLeave(startDate) {
 }
 
 window.AutoPaginator = {
-  // คำนวณจำนวนแถวต่อหน้าที่พอดีกับพื้นที่ว่างจริงของตารางใน Tab ปัจจุบัน
   calcRowsPerPage(scrollBoxEl, fallback = 10) {
     if (!scrollBoxEl) return fallback;
     const table = scrollBoxEl.querySelector("table");
@@ -88,7 +87,6 @@ window.AutoPaginator = {
     return Math.max(1, Math.floor(availH / rowH));
   },
 
-  // วาดปุ่มเปลี่ยนหน้ามาตรฐานเดียวกันทุก Tab
   renderControls(containerEl, { totalItems, currentPage, rowsPerPage, onPageChange }) {
     if (!containerEl) return;
     const size = Math.max(1, Number(rowsPerPage) || Number(window.PortalConfig.pageSize) || 10);
@@ -135,7 +133,6 @@ window.AutoPaginator = {
     containerEl.appendChild(btnWrap);
   },
 
-  // ผูก ResizeObserver เพื่อให้ทุก Tab ปรับจำนวนแถวอัตโนมัติเมื่อย่อ/ขยายจอหรือสลับ Tab
   observe(scrollBoxEl, onResize) {
     if (!scrollBoxEl || !("ResizeObserver" in window)) return;
     let timer = null;
@@ -326,7 +323,7 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   document.getElementById("btnResetFilter")?.addEventListener("click", () => {
-    ["searchName", "filterType", "filterStatus"].forEach((id) => {
+    ["startDate", "endDate", "searchName", "filterType", "filterStatus"].forEach((id) => {
       const el = document.getElementById(id);
       if (el) el.value = "";
     });
@@ -370,4 +367,5 @@ document.addEventListener("DOMContentLoaded", () => {
 
   document.getElementById("btnLoadData")?.addEventListener("click", () => window.PortalRender.renderAll());
   window.PortalRender.renderAll();
+  requestAnimationFrame(() => window.PortalRender.renderAll());
 });
