@@ -25,7 +25,7 @@
   #aiForm { display:flex; gap:6px; padding:8px; border-top:1px solid var(--line); }
   #aiForm input { flex:1; min-width:0; }
   </style>
-  <button type="button" id="aiFab" aria-label="AI ผู้ช่วย"><i class="fas fa-robot"></i></button>
+  <button type="button" id="aiFab" aria-label="AI ผู้ช่วย"><i class="fas fa-robot"></i><b id="aiBadge" hidden style="position:absolute;top:-4px;right:-4px;background:#e11d48;border-radius:9px;padding:0 6px;font-size:11px"></b></button>
   <section id="aiBox" hidden aria-label="AI ผู้ช่วย">
     <header><strong>AI ผู้ช่วย</strong><button type="button" id="aiClose" aria-label="ปิด"><i class="fas fa-xmark"></i></button></header>
     <div id="aiLog" aria-live="polite"></div>
@@ -92,8 +92,10 @@
     say(`เดือน ${s.month} (ตามข้อมูลที่โหลดอยู่) รวม ${s.total} รายการ\nพักร้อน ${bar(s.AL)} ${s.AL}\nลาป่วย ${bar(s.SL)} ${s.SL}\nลากิจ ${bar(s.BL)} ${s.BL}\nอนุมัติ ${s.approved} · ไม่อนุมัติ ${s.rejected}\nรอ N1 ${s.waitN1} · N2 ${s.waitN2} · N3 ${s.waitN3}\nOT รอ ${s.otPending} · ลืมเวลารอ ${s.timePending}\n\nลามากสุด\n${s.top.map(([n, c], i) => `${i + 1}. ${n} (${c})`).join("\n") || "-"}`);
   };
 
-  const approveAll = async () => {
-    const list = mine().filter((x) => x.id);
+  const paid = (x) => /^AL|^SL1|^BL1/.test(x.type) || x.raw[14] === "มี";
+  const KIND = { "อนุมัติลากิจ": (x) => x.type.startsWith("BL"), "อนุมัติพักร้อน": (x) => x.type.startsWith("AL"), "อนุมัติป่วยรับเงิน": (x) => x.type.startsWith("SL") && x.raw[14] === "มี", "อนุมัติป่วยไม่รับเงิน": (x) => x.type.startsWith("SL") && x.raw[14] !== "มี" };
+  const approveAll = async (keep = () => true) => {
+    const list = mine().filter((x) => x.id && keep(x));
     if (!list.length) return say("ไม่มีใบลาที่รอคิวของคุณครับ");
     const ok = await Swal.fire({ icon: "warning", title: `อนุมัติใบลา ${list.length} รายการ?`, text: list.slice(0, 8).map((x) => x.name).join(", ") + (list.length > 8 ? " ..." : ""), showCancelButton: true, confirmButtonText: "อนุมัติทั้งหมด", cancelButtonText: "ยกเลิก" });
     if (!ok.isConfirmed) return say("ยกเลิกแล้วครับ");
@@ -109,22 +111,67 @@
     await reload();
   };
 
-  const print = async (status) => {
-    const list = data().leave.filter((x) => x.status === status);
+  const PRINT = { "อนุมัติแล้ว": (x) => x.status === "approved", "รออนุมัติทั้งหมด": (x) => x.status === "pending", "รออนุมัติรับค่าจ้าง": (x) => x.status === "pending" && paid(x), "รออนุมัติไม่รับค่าจ้าง": (x) => x.status === "pending" && !paid(x) };
+  const print = async (group, page) => {
+    let list = data().leave.filter(PRINT[group]);
     if (!list.length) return say("ไม่มีรายการให้พิมพ์ครับ");
+    const n = Math.ceil(list.length / 7);
+    if (!page) return say(`มี ${list.length} รายการ เลือกชุดที่จะพิมพ์ (ชุดละ 7)`, false, [...Array.from({ length: n }, (_, i) => `พิมพ์ ${group} ชุด ${i + 1}`), `พิมพ์ ${group} ชุด ทั้งหมด`, "ยกเลิก"]);
+    if (page !== "ทั้งหมด") list = list.slice((page - 1) * 7, page * 7);
     const doc = new window.jspdf.jsPDF();
     for (const [i, x] of list.entries()) {
       if (i) doc.addPage();
       await drawSingleLeavePage(doc, x.raw);
     }
-    doc.save(`ใบลา_${status}.pdf`);
+    doc.save(`ใบลา_${group}_${page}.pdf`);
     say(`สร้าง PDF ${list.length} รายการแล้วครับ`);
+  };
+
+  // กรองเฉพาะคิวอนุมัติ
+  let queue = "";
+  const draw = window.renderLeaveView;
+  window.renderLeaveView = () => {
+    const all = data().leave;
+    if (queue) data().leave = queue === "MY" ? mine() : all.filter((x) => nextStep(x.raw) === queue);
+    try { draw(); } finally { data().leave = all; }
+  };
+  const showQueue = (q) => {
+    queue = q;
+    tab("leave");
+    window.PortalRender.renderAll();
+    say(q ? `แสดงคิว ${q === "MY" ? "ของคุณ" : q} แล้วครับ` : "แสดงทุกคิวแล้วครับ");
+  };
+
+  // กราฟวงกลม และอันดับคนลามาก
+  const lib = () => window.Chart ? Promise.resolve() : new Promise((ok, no) => {
+    const el = document.createElement("script");
+    el.src = "https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js";
+    el.onload = ok; el.onerror = () => no(new Error("โหลดกราฟไม่ได้"));
+    document.head.append(el);
+  });
+  const chart = async (mode = "type") => {
+    const month = today().slice(0, 7);
+    const rows = data().leave.filter((x) => day(x.date).startsWith(month));
+    if (mode === "top") {
+      const who = {};
+      rows.forEach((x) => (who[x.name] ||= []).push(x));
+      const esc = window.PortalUtils.esc;
+      return Swal.fire({ title: `ลามากสุด ${month}`, html: Object.entries(who).sort((a, b) => b[1].length - a[1].length).map(([n, l], i) => `<details style="text-align:left"><summary>${i + 1}. ${esc(n)} (${l.length} ครั้ง)</summary><small>${l.map((x) => esc(`${x.type} ${day(x.date)} ${x.raw[12] || ""} ${x.raw[14] === "มี" ? "(มีเอกสาร)" : ""}`)).join("<br>")}</small></details>`).join("") || "ไม่มีข้อมูล" });
+    }
+    await lib();
+    const s = stats(), sick = rows.filter((x) => x.type.startsWith("SL")), doc = sick.filter((x) => x.raw[14] === "มี").length;
+    const [labels, values] = mode === "status"
+      ? [["อนุมัติ", "รอ N1", "รอ N2", "รอ N3", "ไม่อนุมัติ"], [s.approved, s.waitN1, s.waitN2, s.waitN3, s.rejected]]
+      : [["พักร้อน", "ป่วยมีใบรับรอง", "ป่วยไม่มีใบรับรอง", "กิจ"], [s.AL, doc, sick.length - doc, s.BL]];
+    const sum = values.reduce((a, b) => a + b, 0) || 1;
+    Swal.fire({ title: `กราฟการลา ${month} (${s.total})`, html: '<canvas id="aiChart"></canvas>', didOpen: () => new Chart($("aiChart"), { type: "pie", data: { labels: labels.map((l, i) => `${l} ${values[i]} (${Math.round((values[i] / sum) * 100)}%)`), datasets: [{ data: values, backgroundColor: ["#4350e6", "#22c55e", "#f59e0b", "#8b5cf6", "#e11d48"] }] }, options: { plugins: { legend: { position: "bottom" } } } }) });
   };
 
   const token = async (renew) => {
     const saved = JSON.parse(sessionStorage.getItem(KEY) || "null");
     if (!renew && saved && saved.empId === me().empId && saved.expiresAt > Date.now()) return saved.token;
-    const idToken = window.liff?.getIDToken();
+    if (!((window.liff?.getDecodedIDToken()?.exp || 0) * 1000 > Date.now() + 60000)) throw new Error("IdToken expired");
+    const idToken = window.liff.getIDToken();
     if (!idToken) throw new Error("ไม่ได้รับ LINE ID Token (ตรวจ scope openid ของ LIFF)");
     const out = await (await fetch(AI_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ action: "createSession", idToken }) })).json();
     const t = out.sessionToken || out.token || out.data?.sessionToken;
@@ -135,7 +182,7 @@
   };
 
   const ask = async () => {
-    const rows = data().leave.slice(0, 30).map((x) => ({ id: x.empCode, name: x.name, type: x.type, start: day(x.raw[5]), end: day(x.raw[7]), reason: x.raw[12], hasDoc: x.raw[14], queue: nextStep(x.raw) }));
+    const rows = data().leave.filter((x) => !person || x.name === person).slice(0, 30).map((x) => ({ id: x.empCode, name: x.name, type: x.type, start: day(x.raw[5]), end: day(x.raw[7]), reason: x.raw[12], hasDoc: x.raw[14], queue: nextStep(x.raw) }));
     const systemPrompt = `คุณคือ AI HR Assistant ของ BUS EasyLeave วันนี้ ${today()} ผู้ใช้ ${me().name} ระดับ ${me().role}
 สถิติเดือนนี้: ${JSON.stringify(stats())}
 ใบลาที่โหลดอยู่ (สูงสุด 30): ${JSON.stringify(rows)}
@@ -144,6 +191,8 @@
 {"action":"filter","type":"AL|SL|BL|","status":"pending|approved|rejected|","search":""}
 {"action":"tab","name":"leave|ot|time|summary|employees"}
 {"action":"summary"} {"action":"reset"}
+{"action":"chart","mode":"type|status|top"} {"action":"queue","queue":"MY|N1|N2|N3|"} {"action":"sort","order":"desc|asc"}
+{"action":"ask_date_range","employeeName":""}
 คำถามทั่วไปให้ตอบเป็นข้อความปกติ`;
     const call = async (sessionToken) => (await fetch(AI_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ action: "chatAI", sessionToken, sessionID: session, systemPrompt, chatHistory: history }) })).json();
     let out = await call(await token());
@@ -156,6 +205,13 @@
     if (c.action === "summary") return summary();
     if (c.action === "tab") { tab(c.name); return say("เปิดหน้าให้แล้วครับ"); }
     if (c.action === "reset") { $("btnResetFilter").click(); return say("ล้างตัวกรองแล้วครับ"); }
+    if (c.action === "chart") return chart(c.mode);
+    if (c.action === "queue") return showQueue(c.queue);
+    if (c.action === "ask_date_range") return say(`ต้องการดูข้อมูลของ ${c.employeeName} ช่วงไหนครับ`, false, ["เดือนนี้", "เดือนที่แล้ว", "ต้นปี - วันนี้"].map((r) => `ดูข้อมูล ${c.employeeName} ${r}`));
+    if (c.action === "sort") {
+      if (window.PortalState.sortDesc !== (c.order !== "asc")) $("btnSortOrder").click();
+      return say("จัดเรียงแล้วครับ");
+    }
     tab("leave");
     if (c.action === "fetch") {
       setField("startDate", c.startDate || "");
@@ -170,7 +226,7 @@
     say("กรองตารางให้แล้วครับ");
   };
 
-  let busy = false;
+  let busy = false, person = "";
   async function send(text) {
     if (!text || busy) return;
     say(text, true);
@@ -178,13 +234,31 @@
     busy = true;
     let wait;
     try {
-      if (/^อนุมัติทั้งหมด/.test(text)) await approveAll();
-      else if (/กราฟ|สรุป/.test(text)) summary();
+      const m = text.match(/^พิมพ์ (\S+) ชุด (\S+)$/), q = text.match(/รอ\s*(n[123])/i);
+      const found = data().leave.find((x) => text.includes(x.name.split(" ")[0]));
+      if (found) person = found.name; else if (/ทุกคน|ใครบ้าง|ทั้งหมด/.test(text)) person = "";
+      if (text === "อนุมัติทั้งหมด") await approveAll();
+      else if (KIND[text]) await approveAll(KIND[text]);
+      else if (/^(ช่วย)?อนุมัติ(หน่อย)?$/.test(text)) say("อนุมัติกลุ่มไหนครับ", false, ["อนุมัติทั้งหมด", ...Object.keys(KIND), "ยกเลิก"]);
+      else if (text === "ยกเลิก") say("ยกเลิกแล้วครับ");
+      else if (text === "เข้าสู่ระบบ LINE ใหม่") { liff.logout(); liff.login({ redirectUri: location.href }); }
+      else if (text === "ล้างแชท") { $("aiLog").textContent = ""; history.length = 0; person = ""; }
+      else if (m) await print(m[1], m[2]);
+      else if (PRINT[text.replace("พิมพ์ ", "")]) await print(text.replace("พิมพ์ ", ""));
+      else if (/^(ช่วย)?(ปริ้น|พิมพ์)(หน่อย)?$/.test(text)) say("พิมพ์ใบลากลุ่มไหนครับ", false, Object.keys(PRINT).map((k) => `พิมพ์ ${k}`));
+      else if (/กราฟ|ชาร์ต|แผนภูมิ|chart/i.test(text)) await chart(/มากสุด|อันดับ/.test(text) ? "top" : /สถานะ|คิว/.test(text) ? "status" : "type");
+      else if (/ลามากสุด/.test(text)) await chart("top");
+      else if (/^สรุป/.test(text)) summary();
+      else if (/รีเฟรช|โหลดใหม่/.test(text)) { await reload(); say("โหลดข้อมูลล่าสุดแล้วครับ"); }
+      else if (/รีเซ็ต|ล้างค่า|แสดงทั้งหมด/.test(text)) { queue = ""; person = ""; await run({ action: "reset" }); }
+      else if (/ส่งออก|excel/i.test(text)) { tab("leave"); $("btnSync").click(); }
+      else if (/อนุมัติเอง|กรองงานฉัน/.test(text)) showQueue("MY");
+      else if (q) showQueue(q[1].toUpperCase());
+      else if (/^(OT|ลืมเวลา)รออนุมัติ$/.test(text)) { tab(text.startsWith("OT") ? "ot" : "time"); setField("filterStatus", "pending"); }
       else if (/งานของฉัน|คิวของฉัน|รอฉัน/.test(text)) {
-        const list = mine();
-        say(list.length ? list.map((x) => `• ${x.name} (${x.type}) ${day(x.date)}`).join("\n") : "ไม่มีงานค้างในคิวครับ", false, list.length ? ["อนุมัติทั้งหมด"] : []);
-      } else if (/^(ปริ้น|พิมพ์)$/.test(text)) say("พิมพ์ใบลากลุ่มไหนครับ", false, ["พิมพ์ที่อนุมัติแล้ว", "พิมพ์ที่รออนุมัติ"]);
-      else if (/^พิมพ์ที่/.test(text)) await print(text.includes("รอ") ? "pending" : "approved");
+        const list = mine(), s = stats();
+        say(`ใบลารอคุณ ${list.length} รายการ\n${list.slice(0, 8).map((x) => `• ${x.name} (${x.type})`).join("\n")}\nOT รอ ${s.otPending} · ลืมเวลารอ ${s.timePending}`, false, ["อนุมัติทั้งหมด", "อนุมัติเอง", "OTรออนุมัติ", "ลืมเวลารออนุมัติ"]);
+      }
       else {
         history.push({ role: "user", content: text });
         history.splice(0, history.length - 10);
@@ -198,7 +272,10 @@
       }
     } catch (err) {
       wait?.remove();
-      say(`ทำรายการไม่สำเร็จ: ${err.message}`);
+      if (/IdToken|ID Token/i.test(err.message)) {
+        sessionStorage.setItem("aiPending", text);
+        say("การยืนยันตัวตน LINE หมดอายุ กดปุ่มเพื่อเข้าใหม่ครับ", false, ["เข้าสู่ระบบ LINE ใหม่"]);
+      } else say(`ทำรายการไม่สำเร็จ: ${err.message}`);
     } finally {
       busy = false;
     }
@@ -207,7 +284,8 @@
   $("aiFab").onclick = () => {
     $("aiBox").hidden = !$("aiBox").hidden;
     if (!$("aiBox").hidden && !$("aiLog").children.length)
-      say(`สวัสดีครับ มีใบลารอคิวคุณ ${mine().length} รายการ`, false, ["งานของฉัน", "สรุปเดือนนี้", "พิมพ์"]);
+      say(`สวัสดีครับ มีใบลารอคิวคุณ ${mine().length} รายการ`, false, ["งานของฉัน", "สรุปเดือนนี้", "กราฟ", "กราฟสถานะ", "ลามากสุด", "อนุมัติ", "พิมพ์", "ล้างแชท"]);
+    $("aiBadge").hidden = true;
   };
   $("aiClose").onclick = () => ($("aiBox").hidden = true);
   $("aiForm").onsubmit = (e) => {
@@ -216,4 +294,36 @@
     $("aiInput").value = "";
     send(text);
   };
+
+  // แจ้งเตือนคิวใหม่ (มีเสียง) และรีเฟรชอัตโนมัติเมื่อชีตเปลี่ยน
+  const seen = new Set();
+  const notify = () => {
+    const list = mine(), fresh = list.filter((x) => !seen.has(x.id + nextStep(x.raw)));
+    fresh.forEach((x) => seen.add(x.id + nextStep(x.raw)));
+    $("aiBadge").textContent = list.length;
+    if (!fresh.length || !$("aiBox").hidden) return;
+    $("aiBadge").hidden = false;
+    try {
+      const a = new AudioContext(), o = a.createOscillator(), g = a.createGain();
+      o.frequency.value = 880; g.gain.value = 0.06;
+      o.connect(g).connect(a.destination); o.start(); o.stop(a.currentTime + 0.3);
+    } catch {}
+  };
+  document.head.insertAdjacentHTML("beforeend", "<style>body.quiet #loading-overlay{display:none!important}</style>");
+  let print0 = "";
+  window.PortalAuth.ready.then(() => {
+    const pending = sessionStorage.getItem("aiPending");
+    if (pending) { $("aiInput").value = pending; sessionStorage.removeItem("aiPending"); }
+    setInterval(async () => {
+      try {
+        const now = await (await fetch(`${LEAVE_API}?action=checkFingerprint&_t=${Date.now()}`, { cache: "no-store" })).text();
+        if (print0 && now !== print0 && !busy && !window.Swal.isVisible()) {
+          document.body.classList.add("quiet");
+          try { await reload(); } finally { document.body.classList.remove("quiet"); }
+        }
+        print0 = now;
+      } catch (err) { console.warn(err); }
+      notify();
+    }, 8000);
+  });
 })();

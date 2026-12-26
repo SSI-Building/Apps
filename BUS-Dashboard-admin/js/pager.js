@@ -25,6 +25,16 @@
   @media screen and (min-width:761px) { body { padding-top:10px; padding-bottom:10px; } }
   @media screen and (max-width:1100px) { #view-employees:not([hidden]) { grid-template-rows:minmax(0,38%) minmax(0,1fr); } }
   @media screen and (max-width:760px) { .summary-strip { grid-template-columns:repeat(4,1fr); gap:4px; font-size:.7rem; } }
+  .portal-table .row-actions { flex-wrap:nowrap; }
+  #paginationBar .page-btn { min-width:32px; padding:5px 9px; }
+  @media screen and (min-width:761px) {
+    .portal-table td:not(:last-child) { white-space:nowrap; }
+    #employeeForm { overflow:hidden; padding:10px 14px; }
+    #employeeForm fieldset { padding:4px 10px 8px; margin:0 0 6px; row-gap:4px; }
+    #employeeForm input { min-height:0; padding:5px 10px; }
+    #employeeForm .chip { padding:3px 9px; }
+    #employeeForm button { min-height:0; padding-block:6px; }
+  }
   </style>`);
 
   const bar = document.getElementById("paginationBar");
@@ -37,18 +47,30 @@
     const n = pages.length, p = (page[view()] = Math.min(Math.max(page[view()] || 1, 1), n || 1));
     pages.forEach((rows, i) => rows.forEach((tr) => (tr.hidden = i !== p - 1)));
     bar.hidden = !n;
-    const nums = [...new Set([1, p - 1, p, p + 1, n])].filter((i) => i >= 1 && i <= n).sort((a, b) => a - b);
-    const btn = (i, label, off) => `<button type="button" class="page-btn ${i === p && label === i ? "active" : ""}" data-pg="${i}" ${off ? "disabled" : ""}>${label}</button>`;
-    bar.innerHTML = btn(p - 1, "‹", p <= 1) + nums.map((i, k) => (k && i - nums[k - 1] > 1 ? "<span>…</span>" : "") + btn(i, i)).join("") + btn(p + 1, "›", p >= n);
+    const btn = (i, label, off) => `<button type="button" class="page-btn ${label === p ? "active" : ""}" data-pg="${i}" ${off ? "disabled" : ""}>${label}</button>`;
+    bar.innerHTML = btn(p - 1, "‹", p <= 1) + pages.map((_, i) => btn(i + 1, i + 1)).join("") + btn(p + 1, "›", p >= n);
   };
 
+  // ย่อฟอร์มเพิ่มพนักงานให้พอดีความสูง ไม่ต้องมีแถบเลื่อน
+  const fitForm = () => {
+    const f = document.getElementById("employeeForm");
+    f.style.zoom = 1;
+    if (view() !== "employees" || innerWidth <= 1100) return;
+    const room = f.parentElement.clientHeight;
+    f.style.alignSelf = "start";
+    const need = f.scrollHeight + 2;
+    f.style.alignSelf = "";
+    if (need > room) f.style.zoom = room / need;
+  };
   const fit = () => {
     queued = false;
+    fitForm();
     const box = panel().querySelector(".table-scroll-box");
     const rows = [...box.querySelectorAll("tbody tr")];
-    rows.forEach((tr) => (tr.hidden = false));
+    rows.forEach((tr) => { tr.hidden = false; tr.style.height = ""; });
+    box.style.overflowY = "hidden"; // วัดตอนไม่มีแถบเลื่อน แถวจะได้ไม่ถูกบีบจนสูงเกินจริง
     box.scrollTop = 0;
-    const room = box.clientHeight - box.querySelector("thead").offsetHeight - 14;
+    const room = box.clientHeight - box.querySelector("thead").offsetHeight - 2;
     let used = 0;
     pages = [];
     rows.forEach((tr) => {
@@ -57,7 +79,13 @@
       pages[pages.length - 1].push(tr);
       used += h;
     });
+    // ยืดแถวให้เต็มกรอบ
+    if (innerWidth > 760 && pages.length > 1) {
+      const h = Math.floor(room / pages[0].length);
+      pages.forEach((list) => list.forEach((tr) => (tr.style.height = `${Math.min(h, Math.floor(room / list.length))}px`)));
+    }
     show();
+    box.style.overflowY = "";
   };
   const schedule = () => { if (!queued) { queued = true; requestAnimationFrame(fit); } };
 
@@ -76,5 +104,6 @@
   document.addEventListener("click", first, true);
   document.querySelector(".main-nav-tabs").addEventListener("click", () => setTimeout(schedule));
   document.fonts?.ready.then(schedule);
+  addEventListener("resize", schedule);
   schedule();
 })();
