@@ -3,9 +3,36 @@
   const API_URL = "https://script.google.com/macros/s/AKfycbxe8-gbiYacq6o3jwkDkp3JfUeGaY7wJeMR_hESazJIMRxtyHiG-MdeN-XltsR988IlKw/exec";
   const $ = (id) => document.getElementById(id);
   const { esc, statusBadge } = window.PortalUtils;
+  const state = window.PortalState;
+  state.pages = Object.assign({ leave: 1, ot: 1, time: 1, summary: 1, employees: 1 }, state.pages);
+
   const view = { mode: "balance", key: "code", asc: true, q: "", page: 1 };
   const keys = ["code", "name", "dept", "al", "sl", "bl", "ot", "missed"];
-  let db = null, shown = [], message = "กำลังโหลดข้อมูล...";
+  let db = null, shown = [], message = "กำลังโหลดข้อมูล...", observedBox = null;
+
+  const getPageSize = (scrollBox) => {
+    const fallback = Math.max(1, Number(window.PortalConfig.pageSize) || 10);
+    return window.AutoPaginator?.calcRowsPerPage
+      ? window.AutoPaginator.calcRowsPerPage(scrollBox, fallback)
+      : fallback;
+  };
+
+  const ensureObserver = (tbody) => {
+    const box = tbody?.closest(".table-scroll-box, .table-wrap, .table-responsive") || tbody?.parentElement?.parentElement;
+    if (!box || box === observedBox) return;
+    observedBox = box;
+    const rerender = () => {
+      if (state.activeView === "summary" && shown.length) draw();
+    };
+    if (window.AutoPaginator?.observe) window.AutoPaginator.observe(box, rerender);
+    else if ("ResizeObserver" in window) {
+      let timer = null;
+      new ResizeObserver(() => {
+        clearTimeout(timer);
+        timer = setTimeout(rerender, 80);
+      }).observe(box);
+    }
+  };
 
   // 480 นาที = 1 วัน
   const time = (m) => {
@@ -17,7 +44,7 @@
   const title = () => (view.mode === "balance" ? "สิทธิลาคงเหลือ" : "สิทธิลาที่ใช้ไป");
 
   const rows = (mode) => {
-    const { ot, time: missed } = window.PortalState.data;
+    const { ot, time: missed } = state.data;
     return (db?.[mode] || []).map((r) => {
       const code = String(r.empId ?? "");
       const myOt = ot.filter((x) => x.empCode === code && x.status === "approved");
@@ -40,11 +67,16 @@
         const d = typeof x === "number" ? x - y : x.localeCompare(y, "th", { numeric: true });
         return view.asc ? d : -d;
       });
-    const size = window.PortalConfig.pageSize;
-    const pages = Math.max(1, Math.ceil(shown.length / size));
-    view.page = Math.min(view.page, pages);
 
-    $("tbody-summary").innerHTML = shown.length
+    const tbody = $("tbody-summary");
+    ensureObserver(tbody);
+    const box = tbody?.closest(".table-scroll-box, .table-wrap, .table-responsive") || tbody?.parentElement?.parentElement;
+    const size = getPageSize(box);
+    const pages = Math.max(1, Math.ceil(shown.length / size));
+    view.page = Math.min(Math.max(1, view.page), pages);
+    state.pages.summary = view.page;
+
+    tbody.innerHTML = shown.length
       ? shown.slice((view.page - 1) * size, view.page * size).map((r) => {
           const c = cells(r).map(esc);
           c[1] = `<button type="button" class="name-link">${c[1]}</button>`;
@@ -52,18 +84,32 @@
         }).join("")
       : `<tr><td colspan="8">${esc(message || "ไม่พบพนักงาน")}</td></tr>`;
 
-    $("sumInfo").textContent = `${title()} · ${shown.length} คน · หน้า ${view.page}/${pages}`;
-    $("sumPrev").disabled = view.page <= 1;
-    $("sumNext").disabled = view.page >= pages;
+    if ($("sumInfo")) $("sumInfo").textContent = `${title()} · ${shown.length} คน · หน้า ${view.page}/${pages}`;
+    if ($("sumPrev")) $("sumPrev").disabled = view.page <= 1;
+    if ($("sumNext")) $("sumNext").disabled = view.page >= pages;
+
+    const pagerEl = $("pagination-summary") || $("summary-pagination");
+    if (pagerEl && window.AutoPaginator?.renderControls) {
+      window.AutoPaginator.renderControls(pagerEl, {
+        totalItems: shown.length,
+        currentPage: view.page,
+        rowsPerPage: size,
+        onPageChange: (nextPage) => {
+          view.page = nextPage;
+          draw();
+        }
+      });
+    }
+
     document.querySelectorAll("#view-summary th").forEach((th, i) =>
       th.setAttribute("aria-sort", keys[i] === view.key ? (view.asc ? "ascending" : "descending") : "none"));
-    $("sumSort").value = view.key;
-    $("sumDir").textContent = view.asc ? "น้อย → มาก" : "มาก → น้อย";
+    if ($("sumSort")) $("sumSort").value = view.key;
+    if ($("sumDir")) $("sumDir").textContent = view.asc ? "น้อย → มาก" : "มาก → น้อย";
   };
 
   window.PortalRender.renderSummaryView = () => {
     const used = rows("records");
-    const { ot, time: missed } = window.PortalState.data;
+    const { ot, time: missed } = state.data;
     $("kpiEmployees").textContent = db ? rows("balance").length : "-";
     $("kpiLeaveHours").textContent = db ? (used.reduce((s, r) => s + r.al + r.sl + r.bl, 0) / 60).toFixed(1) : "-";
     const okOt = ot.filter((x) => x.status === "approved");
@@ -92,7 +138,7 @@
     const used = rows("records").find((r) => r.code === code);
     const p = left || used;
     if (!p) return;
-    const { ot, time: missed } = window.PortalState.data;
+    const { ot, time: missed } = state.data;
     const history = (name, list, text) => {
       const mine = list.filter((x) => x.empCode === code);
       return `<h4>${name}</h4>` + (mine.length
@@ -134,8 +180,8 @@
   $("sumSearch").addEventListener("input", (e) => { view.q = e.target.value.trim().toLowerCase(); reset(); });
   $("sumSort").addEventListener("change", (e) => { view.key = e.target.value; reset(); });
   $("sumDir").addEventListener("click", () => { view.asc = !view.asc; reset(); });
-  $("sumPrev").addEventListener("click", () => { view.page--; draw(); });
-  $("sumNext").addEventListener("click", () => { view.page++; draw(); });
+  if ($("sumPrev")) $("sumPrev").addEventListener("click", () => { view.page--; draw(); });
+  if ($("sumNext")) $("sumNext").addEventListener("click", () => { view.page++; draw(); });
   document.querySelectorAll("#view-summary th").forEach((th, i) => {
     th.tabIndex = 0;
     const pick = () => {
