@@ -7,6 +7,9 @@
   const $ = (id) => document.getElementById(id);
   const { esc, statusBadge } = window.PortalUtils;
   const state = window.PortalState;
+  // ระดับที่อนุมัติได้ของแต่ละแท็บ
+  const ROLE = { time: "N1", ot: "N2" };
+  const allowed = (kind) => window.PortalAuth.user?.role === ROLE[kind];
   const message = { ot: "กำลังโหลดข้อมูล...", time: "กำลังโหลดข้อมูล..." };
 
   const load = async (kind) => {
@@ -20,7 +23,7 @@
         date: r.date, created: r.created, type: r.type, reason: r.reason,
         start: r.start, end: r.end, hours: +((Number(r.totalMinutes) || 0) / 60).toFixed(2),
         time: [r.time, r.endTime].filter(Boolean).join(" - "),
-        status: r.status || "pending", remark: r.remark
+        status: r.status || "pending", remark: r.remark, approver: r.approverName
       }));
       message[kind] = "";
     } catch (err) {
@@ -46,7 +49,11 @@
 
     $(`tbody-${kind}`).innerHTML = rows.length
       ? rows.slice((state.page - 1) * size, state.page * size).map((r) =>
-          `<tr>${cells(r).map((v) => `<td>${esc(v || "-")}</td>`).join("")}<td>${statusBadge(r.status)}</td><td><button type="button" class="btn-sm" data-decide="${esc(r.id)}">พิจารณา</button></td></tr>`).join("")
+          `<tr>${cells(r).map((v) => `<td>${esc(v || "-")}</td>`).join("")}<td>${statusBadge(r.status)}</td><td>${r.status !== "pending"
+            ? `<small title="${esc(r.remark || "")}">ดำเนินการแล้ว${r.approver ? `<br>${esc(r.approver)}` : ""}</small>`
+            : allowed(kind)
+              ? `<button type="button" class="btn-sm" data-decide="${esc(r.id)}">พิจารณา</button>`
+              : `<small>รอ ${ROLE[kind]}</small>`}</td></tr>`).join("")
       : `<tr><td colspan="${cols}">${esc(message[kind] || "ไม่พบรายการ")}</td></tr>`;
     window.PortalRender.renderPagination(rows.length);
   };
@@ -67,7 +74,7 @@
     const btn = e.target.closest("[data-decide]");
     if (!btn) return;
     const r = state.data[kind].find((x) => x.id === btn.dataset.decide);
-    if (!r) return;
+    if (!r || r.status !== "pending" || !allowed(kind)) return;
     window.openDecisionModal(kind, r.id);
     const detail = kind === "ot" ? `${r.start} - ${r.end} (${r.hours} ชม.)` : `${r.type} ${r.time}`;
     $("decisionSummary").insertAdjacentHTML("beforeend", `<div>${esc(detail)}</div><div>เหตุผล: ${esc(r.reason || "-")}</div>`);
@@ -82,6 +89,16 @@
     buttons.forEach((b) => (b.disabled = true));
     window.PortalUtils.setLoading(true, "กำลังบันทึก...");
     try {
+      // ดึงข้อมูลล่าสุดก่อน เผื่อมีคนดำเนินการไปแล้ว
+      await load(pending.moduleName);
+      const current = state.data[pending.moduleName].find((x) => x.id === pending.id);
+      if (!allowed(pending.moduleName)) throw new Error(`เฉพาะ ${ROLE[pending.moduleName]} เท่านั้นที่ดำเนินการได้`);
+      if (message[pending.moduleName]) throw new Error(message[pending.moduleName]);
+      if (current?.status !== "pending") {
+        $("decisionModal").hidden = true;
+        state.pendingDecision = null;
+        throw new Error("รายการนี้ถูกดำเนินการไปแล้ว");
+      }
       const res = await fetch(API[pending.moduleName], {
         method: "POST",
         body: JSON.stringify({
