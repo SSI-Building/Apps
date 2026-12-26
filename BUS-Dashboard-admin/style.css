@@ -237,3 +237,7 @@ tr.clickable { cursor: pointer; }
 .auth-gate .modal-card { display: flex; flex-direction: column; gap: 10px; text-align: center; max-width: 400px; }
 .auth-gate button { justify-content: center; }
 .btn-line { background: #06c755; color: #fff; font-weight: 600; }
+
+/* ความเห็นด่วน */
+.quick-comment { display: flex; flex-direction: column; gap: 10px; text-align: left; font-size: .9rem; font-weight: 600; }
+.quick-comment .chip { border-radius: 99px; background: var(--soft); }
