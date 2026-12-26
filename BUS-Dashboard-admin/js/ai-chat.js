@@ -51,7 +51,7 @@
   <section id="aiBox" hidden aria-label="AI ผู้ช่วย">
     <header><strong><i class="fas fa-robot"></i> AI ผู้ช่วยใบลา</strong><span><button type="button" id="aiClear" aria-label="ล้างแชท"><i class="fas fa-trash-can"></i></button><button type="button" id="aiClose" aria-label="ปิด"><i class="fas fa-xmark"></i></button></span></header>
     <div id="aiLog" aria-live="polite"></div>
-    <div id="aiChips"><button type="button" class="btn-sm">📈 กราฟเดือนนี้</button><button type="button" class="btn-sm">⚡ งานรอฉันอนุมัติ</button><button type="button" class="btn-sm">📊 สรุปตัวเลข</button><button type="button" class="btn-sm">✅ อนุมัติ</button><button type="button" class="btn-sm">🖨️ พิมพ์</button></div>
+    <div id="aiChips"><button type="button" class="btn-sm">📈 กราฟเดือนนี้</button><button type="button" class="btn-sm">⚡ งานรอฉันอนุมัติ</button><button type="button" class="btn-sm">📊 สรุปตัวเลข</button><button type="button" class="btn-sm">✅ ช่วยอนุมัติ</button><button type="button" class="btn-sm">🖨️ พิมพ์</button></div>
     <form id="aiForm"><input id="aiInput" autocomplete="off" placeholder="พิมพ์คำถามหรือคำสั่ง" /><button class="btn-sm"><i class="fas fa-paper-plane"></i></button></form>
   </section>`);
 
@@ -111,8 +111,9 @@
     };
   };
   const summary = () => {
-    const s = stats(), bar = (n) => "█".repeat(s.total ? Math.round((n / s.total) * 12) : 0);
-    say(`เดือน ${s.month} (ตามข้อมูลที่โหลดอยู่) รวม ${s.total} รายการ\nพักร้อน ${bar(s.AL)} ${s.AL}\nลาป่วย ${bar(s.SL)} ${s.SL}\nลากิจ ${bar(s.BL)} ${s.BL}\nอนุมัติ ${s.approved} · ไม่อนุมัติ ${s.rejected}\nรอ N1 ${s.waitN1} · N2 ${s.waitN2} · N3 ${s.waitN3}\nOT รอ ${s.otPending} · ลืมเวลารอ ${s.timePending}\n\nลามากสุด\n${s.top.map(([n, c], i) => `${i + 1}. ${n} (${c})`).join("\n") || "-"}`);
+    const s = stats(), cell = (l, v, c = "#2c3e50") => `<div>${l}<b style="color:${c}">${v}</b></div>`;
+    say("").innerHTML = `<div class="ai-card"><h4>📊 เดือน ${s.month} · รวม ${s.total} รายการ</h4>${cell("อนุมัติครบ", s.approved, "#16a34a")}${cell("รออนุมัติ", s.waitN1 + s.waitN2 + s.waitN3, "#d97706")}${cell("ไม่อนุมัติ", s.rejected, "#dc2626")}${cell("รอ N1", s.waitN1)}${cell("รอ N2", s.waitN2)}${cell("รอ N3", s.waitN3)}${cell("🌴 พักร้อน", s.AL)}${cell("🤒 ลาป่วย", s.SL)}${cell("💼 ลากิจ", s.BL)}</div>`;
+    say(`OT รอ ${s.otPending} · ลืมเวลารอ ${s.timePending}`, false, ["กราฟเดือนนี้", "งานรอฉันอนุมัติ"]);
   };
 
   const paid = (x) => /^AL|^SL1|^BL1/.test(x.type) || x.raw[14] === "มี";
@@ -327,7 +328,12 @@
   $("aiFab").onclick = () => {
     $("aiBox").hidden = !$("aiBox").hidden;
     if (!$("aiBox").hidden && !$("aiLog").children.length)
-      say(`สวัสดีครับ มีใบลารอคิวคุณ ${mine().length} รายการ`, false, []);
+      {
+      const l = mine(), names = l.slice(0, 8).map((x) => `• ${x.name} (${x.type})${x.raw[14] === "มี" ? " 📎" : ""}`);
+      if (l.length > 8) names.push(`...และอีก ${l.length - 8} รายการ`);
+      if (l.length) say(`คุณ${me().name.split(" ")[0]}\nมีรายการรออนุมัติในคิวของคุณ ${l.length} รายการ:\n\n${names.join("\n")}`, false, ["อนุมัติทั้งหมด", "เดี๋ยวฉันอนุมัติเอง"]);
+      else say("สวัสดีครับ! มีข้อมูลการลาส่วนไหนให้ช่วยดูหรือสรุปไหมครับ? 😊");
+    }
     $("aiBadge").hidden = true;
   };
   $("aiChips").onclick = (e) => {

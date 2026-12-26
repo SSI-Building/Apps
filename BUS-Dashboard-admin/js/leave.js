@@ -167,26 +167,38 @@
     const pages = window.PortalPager().map((rows) => rows.map((tr) => shown.find((x) => x.id === tr.dataset.id)?.raw).filter(Boolean));
     const boxes = () => [...document.querySelectorAll(".lv-page")];
     const { value: picked } = await Swal.fire({ title: "ส่งออกประวัติเป็น Excel", showCancelButton: true, confirmButtonText: "ดาวน์โหลด Excel", cancelButtonText: "ยกเลิก", confirmButtonColor: "#1D6F42",
-      html: `<div style="max-height:300px;overflow:auto;text-align:left"><label style="display:block;padding:8px"><input type="checkbox" id="lvAll"> <b>เลือก/ยกเลิกทั้งหมด</b></label>${pages.map((p, i) => `<label style="display:block;padding:8px"><input type="checkbox" class="lv-page" value="${i}"> ข้อมูลหน้า ${i + 1} (${p.length} รายการ)</label>`).join("")}</div>`,
-      didOpen: () => ($("lvAll").onchange = (e) => boxes().forEach((b) => (b.checked = e.target.checked))),
+      html: `<p>ทั้งหมด ${pages.length} หน้า · เลือกแล้ว <b id="lvCount">0</b> หน้า</p><div style="max-height:300px;overflow:auto;text-align:left"><label style="display:block;padding:8px"><input type="checkbox" id="lvAll"> <b>เลือก/ยกเลิกทั้งหมด</b></label>${pages.map((p, i) => `<label style="display:block;padding:8px"><input type="checkbox" class="lv-page" value="${i}"> ข้อมูลหน้า ${i + 1} (${p.length} รายการ)</label>`).join("")}</div>`,
+      reverseButtons: true,
+      didOpen: (popup) => popup.addEventListener("change", (e) => {
+        if (e.target.id === "lvAll") boxes().forEach((b) => (b.checked = e.target.checked));
+        const n = boxes().filter((b) => b.checked).length;
+        $("lvCount").textContent = n;
+        $("lvAll").checked = n === boxes().length;
+        $("lvAll").indeterminate = n > 0 && n < boxes().length;
+      }),
       preConfirm: () => {
         const list = boxes().filter((b) => b.checked).map((b) => Number(b.value));
         if (!list.length) Swal.showValidationMessage("กรุณาเลือกอย่างน้อย 1 หน้า");
         return list.length ? list : false;
       } });
     if (!picked) return;
-    setLoading(true, "กำลังสร้างไฟล์ Excel...");
+    setLoading(true, `กำลังรวมข้อมูล ${picked.length} หน้า และสร้างไฟล์ Excel...`);
     try {
       const res = await fetch(EXPORT_API, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ action: "exportHistory", data: picked.flatMap((i) => pages[i]) }) });
-      const out = await res.json();
+      const out = await res.json().catch(() => { throw new Error("เซิร์ฟเวอร์ตอบสนองขัดข้อง ข้อมูลอาจใหญ่เกินไป กรุณาลดจำนวนหน้า"); });
       if (out.error) throw new Error(out.error);
       const a = document.createElement("a");
       a.href = `data:${out.mimeType};base64,${out.data}`;
       a.download = `BUS-LeaveSystem-${picked.length === pages.length ? "All" : `Pages-${picked.map((i) => i + 1).join("-")}`}.xlsx`;
       a.click();
+      setLoading(true, "ดาวน์โหลดเสร็จสิ้น! กำลังเปิดหน้าอัปโหลด...");
+      await new Promise((r) => setTimeout(r, 1500));
       setLoading(false);
-      const next = await Swal.fire({ icon: "success", title: "ดาวน์โหลดแล้ว", confirmButtonText: "เปิดหน้าอัปโหลด", showCancelButton: true, cancelButtonText: "ปิด" });
-      if (next.isConfirmed) window.open(UPLOAD_PAGE, "_blank");
+      // ถ้าเบราว์เซอร์บล็อกหน้าต่างใหม่ ให้กดเปิดเอง
+      if (!window.open(UPLOAD_PAGE, "_blank")) {
+        const next = await Swal.fire({ icon: "success", title: "ดาวน์โหลดแล้ว", confirmButtonText: "เปิดหน้าอัปโหลด", showCancelButton: true, cancelButtonText: "ปิด" });
+        if (next.isConfirmed) window.open(UPLOAD_PAGE, "_blank");
+      }
     } catch (err) {
       setLoading(false);
       Swal.fire({ icon: "error", title: "ดาวน์โหลดไม่สำเร็จ", text: err.message });

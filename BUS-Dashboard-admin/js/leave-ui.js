@@ -1,0 +1,55 @@
+// แถบกรองแท็บอนุมัติการลา + สีผู้ช่วย AI แบบหน้าเดิม (โหลดต่อจาก ai-chat.js)
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const q = $("queueFilter");
+  document.head.insertAdjacentHTML("beforeend", `<style>
+  #filterToolbar .filter-bar { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+  #filterToolbar .search-field { flex:1 1 200px; min-width:0; }
+  #filterToolbar .search-field input { width:100%; }
+  .q-tabs { display:flex; gap:4px; padding:4px; border-radius:12px; background:var(--soft); }
+  .q-tabs button { border:0; border-radius:9px; padding:8px 16px; background:none; color:inherit; font:inherit; font-weight:600; cursor:pointer; white-space:nowrap; }
+  .q-tabs button[aria-pressed=true] { background:#2c3e50; color:#fff; }
+  .q-tabs b { display:inline-block; min-width:22px; margin-left:6px; border-radius:99px; background:#fff; color:#2c3e50; font-size:.78rem; }
+  .q-tabs [data-q=MY] b.has { background:#f39c12; }
+  .portal-shell:has(#view-ot.active, #view-time.active) .q-tabs { display:none; }
+  @media (max-width:760px) { .q-tabs { width:100%; } .q-tabs button { flex:1; padding-inline:6px; } }
+  #aiFab { background:linear-gradient(45deg,#3498db,#2c3e50) !important; }
+  #aiBox header { background:#2c3e50 !important; }
+  #aiLog .opts button, #aiChips button { border-radius:999px; border:1px solid #3498db; background:#fff; color:#3498db; }
+  #aiLog .opts button:hover, #aiChips button:hover { background:#3498db; color:#fff; }
+  .ai-card { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; text-align:center; }
+  .ai-card h4 { grid-column:1/-1; margin:0; text-align:left; color:#2c3e50; }
+  .ai-card div { padding:6px 2px; border-radius:8px; background:#fff; font-size:.75rem; }
+  .ai-card b { display:block; font-size:1.05rem; }
+  </style>`);
+
+  // ตัวเลือกคิวละเอียด (N1-N3) ย้ายไปอยู่ในปุ่ม "ตัวกรอง"
+  $("filterPanel").prepend(q);
+  document.querySelector("#filterToolbar .filter-bar").insertAdjacentHTML("afterbegin",
+    `<div class="q-tabs" role="group" aria-label="มุมมองรายการ"><button type="button" data-q="MY">รอฉันอนุมัติ<b>0</b></button><button type="button" data-q="">รายการทั้งหมด<b>0</b></button></div>`);
+  $("btnSync").insertAdjacentHTML("beforeend", " Sync ข้อมูล");
+  const tabs = [...document.querySelectorAll(".q-tabs button")];
+
+  const waiting = (x) => {
+    const r = x.raw, s = String(r[10] || "").toLowerCase(), n = [25, 26, 27].map((i) => String(r[i] || ""));
+    if (s === "rejected" || s === "approved" || n.some((v) => v.includes("Rejected")) || n.every(Boolean)) return false;
+    const step = !n[0] ? "N1" : !n[1] ? "N2" : "N3", role = window.PortalAuth.user?.role;
+    return role === "VIP" || role === step;
+  };
+  const sync = () => {
+    const all = window.PortalState.data.leave, mine = all.filter(waiting).length;
+    tabs.forEach((b) => {
+      b.setAttribute("aria-pressed", String(b.dataset.q === q.value));
+      const badge = b.querySelector("b"), n = b.dataset.q ? mine : all.length;
+      badge.textContent = n;
+      badge.classList.toggle("has", n > 0);
+    });
+    const empty = $("tbody-leave").querySelector("td[colspan]");
+    if (q.value === "MY" && all.length && empty?.textContent === "ไม่พบรายการ") empty.textContent = "ไม่มีรายการรอคุณอนุมัติในตัวกรองนี้";
+  };
+  const pick = (value) => { q.value = value; q.dispatchEvent(new Event("input", { bubbles: true })); sync(); };
+  tabs.forEach((b) => b.addEventListener("click", () => pick(b.dataset.q)));
+  q.addEventListener("input", sync);
+  new MutationObserver(sync).observe($("tbody-leave"), { childList: true });
+  window.PortalAuth.ready.then(() => pick("MY"));
+})();
