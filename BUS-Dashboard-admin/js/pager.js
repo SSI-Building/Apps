@@ -12,12 +12,17 @@
     .view-panel > :not(.table-card) { flex-shrink:0; }
     .view-panel .table-card { flex:1; min-height:160px; display:flex; flex-direction:column; }
     .view-panel .table-scroll-box { flex:1; min-height:0; overflow:auto; }
-    #view-employees:not([hidden]) { display:grid; grid-template-rows:minmax(0,1fr); }
+    #view-employees:not([hidden]) { display:grid; grid-template-rows:minmax(0,1fr); align-items:stretch; overflow:hidden; }
+    #employeeForm { margin-bottom:0; }
+    .emp-list { height:100%; overflow:hidden; }
+    .portal-shell { gap:10px; }
+    .emp-list-head { padding:10px 18px; margin-bottom:8px; }
     #employeeForm { overflow:auto; min-height:0; }
     .emp-list { display:flex; flex-direction:column; min-height:0; }
     .portal-table tr[hidden], .sum-pager { display:none !important; }
     #paginationBar { padding-top:8px; }
   }
+  @media screen and (min-width:761px) { body { padding-top:10px; padding-bottom:10px; } }
   @media screen and (max-width:1100px) { #view-employees:not([hidden]) { grid-template-rows:minmax(0,38%) minmax(0,1fr); } }
   @media screen and (max-width:760px) { .summary-strip { grid-template-columns:repeat(4,1fr); gap:4px; font-size:.7rem; } }
   </style>`);
