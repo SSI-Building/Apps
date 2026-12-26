@@ -1,7 +1,39 @@
 // พิมพ์ใบ OT / ใบลืมบันทึกเวลา ที่อนุมัติแล้ว (ใช้ฟอนต์จาก font.js)
-window.printRequest = (kind, r) => {
+const LOGO_SRC = window.SSI_LOGO_BASE64 || "./assets/LogoSSI.svg";
+
+async function loadLogoImage(src) {
+  if (!src) return null;
+  if (src.startsWith("data:image/svg+xml")) {
+    const svgText = decodeURIComponent(src.split(",")[1] || "");
+    const blob = new Blob([svgText], { type: "image/svg+xml;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    try {
+      return await loadLogoImage(url);
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = img.naturalWidth || 512;
+      canvas.height = img.naturalHeight || 512;
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      resolve(canvas.toDataURL("image/png"));
+    };
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+}
+
+window.printRequest = async (kind, r) => {
   const font = window.FONT_BASE64;
   if (!font) throw new Error("ยังไม่มีฟอนต์ใน js/font.js");
+
+  const logoPng = await loadLogoImage(LOGO_SRC);
 
   const doc = new window.jspdf.jsPDF({ unit: "mm", format: "a4" });
   doc.addFileToVFS("Sarabun-Regular.ttf", font);
@@ -22,7 +54,7 @@ window.printRequest = (kind, r) => {
 
   const drawText = (val, x, y, opts) => doc.text(safe(val), x, y, opts);
 
-  // 1. กล่องหัวกระดาษด้านบน (ซ้าย: ชื่อบริษัท/ที่อยู่, ขวา: เลขที่เอกสาร/วันที่/สถานะ)
+  // 1. กล่องหัวกระดาษด้านบน (ซ้าย: โลโก้ + ชื่อบริษัท/ที่อยู่, ขวา: เลขที่เอกสาร/วันที่/สถานะ)
   const headerTop = 12;
   const headerH = 26;
   const metaW = 58;
@@ -33,15 +65,25 @@ window.printRequest = (kind, r) => {
   doc.rect(left, headerTop, companyW, headerH);
   doc.rect(left + companyW, headerTop, metaW, headerH);
 
-  doc.setFontSize(13.5);
-  const companyLines = doc.splitTextToSize(orgName, companyW - 8);
-  drawText(companyLines, left + 4, headerTop + 8);
+  const logoSize = 18;
+  const logoX = left + 4;
+  const logoY = headerTop + (headerH - logoSize) / 2;
+  if (logoPng) {
+    doc.addImage(logoPng, "PNG", logoX, logoY, logoSize, logoSize);
+  }
+
+  const textLeftX = logoPng ? logoX + logoSize + 4 : left + 4;
+  const textMaxW = companyW - (textLeftX - left) - 4;
+
+  doc.setFontSize(12.5);
+  const companyLines = doc.splitTextToSize(orgName, textMaxW);
+  drawText(companyLines, textLeftX, headerTop + 8);
 
   if (address) {
-    doc.setFontSize(8.5);
+    doc.setFontSize(8.2);
     doc.setTextColor(70, 70, 70);
-    const addrLines = doc.splitTextToSize(address, companyW - 8);
-    doc.text(addrLines, left + 4, headerTop + 8 + companyLines.length * 5.2 + 1);
+    const addrLines = doc.splitTextToSize(address, textMaxW);
+    doc.text(addrLines, textLeftX, headerTop + 8 + companyLines.length * 4.8 + 1);
     doc.setTextColor(0, 0, 0);
   }
 
@@ -124,20 +166,20 @@ window.printRequest = (kind, r) => {
         ]
   );
 
-  // 5. การลงนามและอนุมัติ (1 คน)
+  // 5. การลงนามและอนุมัติ (กึ่งกลางทุกบรรทัด)
   y += 10;
   doc.setFontSize(12);
   drawText("การลงนามและอนุมัติ", left, y);
   y += 3;
 
-  const signBoxH = 36;
+  const signBoxH = 38;
   doc.rect(left, y, width, signBoxH);
 
   doc.setFontSize(11.5);
-  drawText("ลงชื่อ ...................................................... ผู้ขออนุมัติ", centerX - 18, y + 10, { align: "center" });
+  drawText("ลงชื่อ ...................................................... ผู้ขออนุมัติ", centerX, y + 10.5, { align: "center" });
   drawText(`( ${safe(r.name)} )`, centerX, y + 17.5, { align: "center" });
-  drawText("ตำแหน่ง: พนักงาน", left + 22, y + 25.5);
-  drawText(`วันที่: ${thaiDate(r.created)}`, left + 22, y + 32);
+  drawText("ตำแหน่ง: พนักงาน", centerX, y + 24.5, { align: "center" });
+  drawText(`วันที่: ${thaiDate(r.created)}`, centerX, y + 31.5, { align: "center" });
 
   // 6. ฟุตเตอร์
   const footerY = 282;
