@@ -158,18 +158,34 @@ window.printRequest = async (kind, r) => {
   drawText("การลงนามและอนุมัติ", left, y);
   y += 3;
 
-  const signBoxH = 38;
+  const signBoxH = 35;
   doc.rect(left, y, width, signBoxH);
 
-  doc.setFontSize(11.5);
+  const approverName = safe(r.approver);
+  const approveDate = thaiDate(r.approvedAt);
   const signLine = ".............................................";
-  const role = "ผู้ขออนุมัติ";
-  drawText(`ลงชื่อ ${signLine} ${role}`, centerX, y + 10.5, { align: "center" });
-  drawText(`( ${safe(r.name)} )`, centerX, y + 17.5, { align: "center" });
-  drawText("ตำแหน่ง: พนักงาน", centerX, y + 24.5, { align: "center" });
-  drawText(`วันที่: ${thaiDate(r.created)}`, centerX, y + 31.5, { align: "center" });
-  signBlock(left + width / 4, "ผู้ขออนุมัติ", r.name, "พนักงาน", thaiDate(r.created));
-  signBlock(left + (width * 3) / 4, "ผู้อนุมัติ", r.approver, `ผู้อนุมัติระดับ ${isOt ? "N2" : "N1"}`, thaiDate(r.approvedAt) || "-", r.approver);
+  const suffix = "(ผู้อนุมัติ)";
+
+  doc.setFontSize(11.5);
+
+  // วาดบรรทัดหลักให้กึ่งกลางกล่อง แล้ววางชื่อผู้อนุมัติไว้กลางเส้นประ
+  const prefixText = "ลงชื่อ ";
+  const lineBlock = `${prefixText}${signLine} ${suffix}`;
+  const totalW = doc.getTextWidth(lineBlock);
+  const blockStartX = centerX - totalW / 2;
+
+  doc.text(prefixText, blockStartX, y + 12);
+  doc.text(signLine, blockStartX + doc.getTextWidth(prefixText), y + 12);
+  doc.text(suffix, blockStartX + doc.getTextWidth(`${prefixText}${signLine} `), y + 12);
+
+  const lineMidX =
+    blockStartX +
+    doc.getTextWidth(prefixText) +
+    doc.getTextWidth(signLine) / 2;
+  drawText(approverName, lineMidX, y + 10.5, { align: "center" });
+
+  drawText(`( ${approverName} )`, centerX, y + 20.5, { align: "center" });
+  drawText(`วันที่: ${approveDate}`, centerX, y + 29, { align: "center" });
 
   // 6. ฟุตเตอร์
   const footerY = 282;
