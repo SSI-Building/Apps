@@ -65,6 +65,7 @@
     f.style.alignSelf = "";
     if (need > room) f.style.zoom = room / need;
   };
+  window.PortalPager = () => pages;
   const fit = () => {
     queued = false;
     fitForm();

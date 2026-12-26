@@ -151,18 +151,11 @@
   };
 
   // กรองเฉพาะคิวอนุมัติ
-  let queue = "";
-  const draw = window.renderLeaveView;
-  window.renderLeaveView = () => {
-    const all = data().leave;
-    if (queue) data().leave = queue === "MY" ? mine() : all.filter((x) => nextStep(x.raw) === queue);
-    try { draw(); } finally { data().leave = all; }
-  };
   const showQueue = (q) => {
-    queue = q;
     tab("leave");
-    window.PortalRender.renderAll();
-    say(q ? `แสดงคิว ${q === "MY" ? "ของคุณ" : q} แล้วครับ` : "แสดงทุกคิวแล้วครับ");
+    $("queueFilter").value = q || "";
+    $("queueFilter").dispatchEvent(new Event("input", { bubbles: true }));
+    say("กรองคิวให้แล้วครับ");
   };
 
   // กราฟวงกลม และอันดับคนลามาก
@@ -300,7 +293,7 @@
       }
       else if (/^สรุป/.test(text)) summary();
       else if (/รีเฟรช|โหลดใหม่/.test(text)) { await reload(); say("โหลดข้อมูลล่าสุดแล้วครับ"); }
-      else if (/รีเซ็ต|ล้างค่า|แสดงทั้งหมด/.test(text)) { queue = ""; person = ""; await run({ action: "reset" }); }
+      else if (/รีเซ็ต|ล้างค่า|แสดงทั้งหมด/.test(text)) { person = ""; await run({ action: "reset" }); }
       else if (/ส่งออก|excel/i.test(text)) { tab("leave"); $("btnSync").click(); }
       else if (/อนุมัติเอง|กรองงานฉัน/.test(text)) showQueue("MY");
       else if (q) showQueue(q[1].toUpperCase());

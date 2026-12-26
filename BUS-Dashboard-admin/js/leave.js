@@ -8,6 +8,32 @@
   const state = window.PortalState;
   let message = "กำลังโหลดข้อมูล...", shown = [];
 
+  // ===== หน้าตาแบบหน้าเดิม =====
+  document.head.insertAdjacentHTML("beforeend", `<style>
+  #view-leave thead th { background:#2c3e50; color:#fff; }
+  #view-leave .del-col { display:none; }
+  #view-leave table.del-mode .del-col { display:table-cell; }
+  #view-leave .status-pill { border-radius:20px; color:#fff; font-weight:600; }
+  #view-leave .status-approved { background:#27ae60; } #view-leave .status-rejected { background:#c0392b; } #view-leave .status-pending { background:#f39c12; color:#333; }
+  .lv-step { display:inline-block; font-size:.72rem; font-weight:600; padding:1px 7px; margin:0 2px 4px; border-radius:6px; background:#edf2f7; color:#718096; border:1px solid #e2e8f0; }
+  .lv-step.done { background:#d4edda; color:#155724; } .lv-step.turn { background:#fff3cd; color:#856404; } .lv-step.no { background:#f8d7da; color:#721c24; }
+  #view-leave [data-act=ok] { background:#2ecc71; color:#fff; } #view-leave [data-act=no], #view-leave [data-act=del] { background:#e74c3c; color:#fff; }
+  #view-leave [data-act=vip] { background:linear-gradient(45deg,#f12711,#f5af19); color:#fff; } #view-leave [data-act=print] { background:#555; color:#fff; }
+  .lv-doc { display:inline-block; padding:4px 12px; border-radius:12px; font-size:.82rem; font-weight:600; border:1px solid #e2e8f0; color:#6c757d; text-decoration:none; }
+  a.lv-doc { background:#e8f4fd; color:#1d8cf8; border-color:#b3d7ff; }
+  .portal-shell:has(#view-ot.active, #view-time.active) #queueFilter { display:none; }
+  </style>`);
+  $("btnSortOrder").insertAdjacentHTML("beforebegin", `<select id="queueFilter" aria-label="คิวอนุมัติ"><option value="">📋 ทุกรายการ</option><option value="MY">⚡ รอฉันอนุมัติ</option><option value="N1">⏳ รอ N1</option><option value="N2">⏳ รอ N2</option><option value="N3">⏳ รอ N3</option></select>`);
+  $("queueFilter").addEventListener("input", () => { state.page = 1; window.PortalRender.renderAll(); });
+  const table = document.querySelector("#view-leave table");
+  table.tHead.rows[0].lastElementChild.insertAdjacentHTML("beforeend", ` <button type="button" class="btn-sm" id="btnDelMode" title="โหมดลบรายการซ้ำ"><i class="fas fa-cog"></i></button>`);
+  table.tHead.rows[0].insertAdjacentHTML("beforeend", `<th class="del-col">ลบรายการ</th>`);
+  $("btnDelMode").addEventListener("click", () => { table.classList.toggle("del-mode"); window.PortalRender.renderAll(); });
+  const inQueue = (x, q) => {
+    const s = nextStep(x.raw), role = approver().role;
+    return !q || (q === "MY" ? s.startsWith("N") && (role === "VIP" || role === s) : s === q);
+  };
+
   const showDate = (v) => (v && !isNaN(new Date(v)) ? new Date(v).toLocaleDateString("en-GB") : v || "-");
   const typeName = (t) => ({ AL: "ลาพักร้อน (AL)", SL: "ลาป่วย (SL)", BL: "ลากิจ (BL)" }[String(t).slice(0, 2)] || t);
   const duration = (m) => {
@@ -46,30 +72,26 @@
     }
   };
 
-  const actions = (x, dup) => {
+  const actions = (x) => {
     const r = x.raw, step = nextStep(r), me = approver();
     const pills = ["N1", "N2", "N3"].map((n, i) => {
       const stamp = String(r[25 + i] || "");
-      const cls = stamp.includes("Rejected") ? "no" : stamp ? "done" : step === n ? "turn" : "";
-      return `<span class="step ${cls}" title="${esc(stamp)}">${n}</span>`;
+      const [cls, label] = stamp.includes("Rejected") ? ["no", `✕ ${n}`] : stamp ? ["done", `✓ ${n}`] : step === n ? ["turn", `รอ ${n}`] : ["", n];
+      return `<span class="lv-step ${cls}" title="${esc(stamp)}">${label}</span>`;
     }).join("");
-    const btn = (act, label, css = "") => `<button type="button" class="btn-sm ${css}" data-act="${act}" data-id="${esc(x.id)}">${label}</button>`;
-    let html = "";
-    if (step.startsWith("N")) {
-      if (me.name && (me.role === step || me.role === "VIP")) {
-        html += btn("ok", `อนุมัติ ${step}`) + (me.role === "VIP" && step !== "N3" ? btn("vip", "VIP จบ") : "") + btn("no", "ไม่อนุมัติ", "danger");
-      } else html += `<small>รอ ${step}</small>`;
-    }
+    const btn = (act, label) => `<button type="button" class="btn-sm" data-act="${act}" data-id="${esc(x.id)}">${label}</button>`;
+    let html = step === "DONE" ? "<small>✔✔ อนุมัติครบ</small>" : step === "REJECTED" ? "<small>ไม่อนุมัติ</small>"
+      : me.role === step || me.role === "VIP" ? btn("ok", `✓ อนุมัติ (${step})`) + (me.role === "VIP" && step !== "N3" ? btn("vip", "⚡ VIP จบ") : "") + btn("no", "✕")
+      : `<small>⏳ รอคิว ${step}</small>`;
     html += btn("print", '<i class="fas fa-print" aria-label="พิมพ์"></i>');
-    if (dup) html += `<small class="dup">ข้อมูลซ้ำ</small>` + btn("del", "ลบ", "danger");
-    return `<div class="steps">${pills}</div><div class="row-actions">${html}</div>`;
+    return `<div>${pills}</div><div class="row-actions">${html}</div>`;
   };
 
   window.renderLeaveView = () => {
     if (state.activeView !== "leave") return;
     const f = state.filters;
     shown = state.data.leave
-      .filter((x) => (!f.search || `${x.empCode} ${x.name}`.toLowerCase().includes(f.search)) && (!f.type || x.type.startsWith(f.type)) && (!f.status || x.status === f.status))
+      .filter((x) => (!f.search || `${x.empCode} ${x.name}`.toLowerCase().includes(f.search)) && (!f.type || x.type.startsWith(f.type)) && (!f.status || x.status === f.status) && inQueue(x, $("queueFilter").value))
       .sort((a, b) => (state.sortDesc ? -1 : 1) * ((new Date(a.created) - new Date(b.created)) || 0));
     const size = window.PortalConfig.pageSize;
     state.page = Math.min(state.page, Math.max(1, Math.ceil(shown.length / size)));
@@ -80,40 +102,45 @@
     $("tbody-leave").innerHTML = shown.length
       ? shown.slice((state.page - 1) * size, state.page * size).map((x) => {
           const r = x.raw, link = String(r[24] || "");
-          const doc = r[14] === "มี" && link.startsWith("http") ? `<a href="${esc(link)}" target="_blank" rel="noopener">ดูเอกสาร</a>` : "ไม่มี";
-          const cells = [esc(x.empCode), esc(x.name), esc(typeName(x.type)), doc, esc(showDate(r[5])), esc(r[6] || "-"), esc(showDate(r[7])), esc(r[8] || "-"), duration(r[9]), statusBadge(x.status), esc(showDate(r[11])), actions(x, seen[key(x)] > 1)];
-          return `<tr>${cells.map((c) => `<td>${c}</td>`).join("")}</tr>`;
+          const doc = r[14] === "มี" && link.startsWith("http") ? `<a class="lv-doc" href="${esc(link)}" target="_blank" rel="noopener">📎 ดูรูปภาพ</a>` : `<span class="lv-doc">ไม่มี</span>`;
+          const cells = [esc(x.empCode), esc(x.name), esc(typeName(x.type)), doc, esc(showDate(r[5])), esc(r[6] || "-"), esc(showDate(r[7])), esc(r[8] || "-"), duration(r[9]), statusBadge(x.status), esc(showDate(r[11])), actions(x)];
+          const del = `<td class="del-col">${seen[key(x)] > 1 ? "<small>⚠ ข้อมูลซ้ำ</small> " : ""}<button type="button" class="btn-sm" data-act="del" data-id="${esc(x.id)}">ลบ</button></td>`;
+          return `<tr data-id="${esc(x.id)}">${cells.map((c) => `<td>${c}</td>`).join("")}${del}</tr>`;
         }).join("")
-      : `<tr><td colspan="12">${esc(message || "ไม่พบรายการ")}</td></tr>`;
+      : `<tr><td colspan="13">${esc(message || "ไม่พบรายการ")}</td></tr>`;
     window.PortalRender.renderPagination(shown.length);
-  };
-
-  const askPassword = async () => {
-    const { value } = await Swal.fire({ title: "ยืนยันรหัสผ่าน", input: "password", inputAttributes: { autocomplete: "new-password" }, showCancelButton: true, confirmButtonText: "ยืนยัน", cancelButtonText: "ยกเลิก" });
-    if (!value) return false;
-    const out = await getJson({ action: "verifyWebPassword", password: value });
-    if (out.status !== "success") throw new Error(out.message || "รหัสผ่านไม่ถูกต้อง");
-    return true;
   };
 
   const decide = async (x, act) => {
     const me = approver(), r = x.raw, vip = act === "vip", status = act === "no" ? "Rejected" : "Approved";
-    const step = vip ? "N3" : nextStep(r);
-    const comment = await window.askComment(status === "Approved", `${status === "Approved" ? "อนุมัติ" : "ไม่อนุมัติ"} (${step}) ${x.name}`);
-    if (comment === null) return;
+    const step = vip ? "N3" : nextStep(r), label = status === "Approved" ? "อนุมัติ" : "ไม่อนุมัติ";
+    let comment = "";
+    if (step !== "N1" || vip || status === "Rejected") {
+      comment = await window.askComment(status === "Approved", vip ? `👑 VIP อนุมัติจบ: ${x.name}` : `${label} (${step}) ${x.name}`);
+      if (comment === null) return;
+    } else if (!(await Swal.fire({ title: `ยืนยันการอนุมัติ N1`, text: x.name, showCancelButton: true, confirmButtonText: "ยืนยัน", cancelButtonText: "ยกเลิก" })).isConfirmed) return;
     setLoading(true, "กำลังบันทึก...");
     const out = await getJson({ action: "multiStepApprove", uuid: x.id, step, status, adminName: me.name, adminRole: me.role, vipApproveAll: vip, comment });
     setLoading(false);
     if (out.status !== "success") throw new Error(out.message || "บันทึกไม่สำเร็จ");
-    await load();
+    // อัปเดตแถวทันทีโดยไม่ต้องโหลดใหม่
+    const base = `${status} (${me.name})`, stamp = out.stamp || (comment ? `${base} | ${comment}` : base), col = { N1: 25, N2: 26, N3: 27 }[step];
+    if (vip) { r[25] ||= base; r[26] ||= stamp; r[27] = stamp; }
+    else r[col] = step === "N1" && status === "Approved" ? base : stamp;
+    r[10] = status === "Rejected" ? "Rejected" : vip || step === "N3" ? "Approved" : "pending";
+    x.status = r[10].toLowerCase();
+    window.PortalRender.renderAll();
   };
 
   const remove = async (x) => {
-    const { isConfirmed } = await Swal.fire({ icon: "warning", title: "ลบรายการลา?", text: `${x.name} · ${typeName(x.type)} · ${showDate(x.date)}`, showCancelButton: true, confirmButtonText: "ลบ", cancelButtonText: "ยกเลิก" });
-    if (!isConfirmed || !(await askPassword())) return;
+    const { value } = await Swal.fire({ title: "🗑️ ยืนยันการลบรายการลา", text: `${x.name} (${x.empCode}) · ${typeName(x.type)} · ${showDate(x.date)}`, input: "password", inputPlaceholder: "รหัสผ่านเข้าหน้าเว็บ", inputAttributes: { autocomplete: "new-password" }, showCancelButton: true, confirmButtonText: "ยืนยันการลบ", cancelButtonText: "ยกเลิก", confirmButtonColor: "#ef4444", inputValidator: (v) => (v ? undefined : "กรุณากรอกรหัสผ่าน") });
+    if (!value) return;
+    const check = await getJson({ action: "verifyWebPassword", password: value });
+    if (check.status !== "success") throw new Error(check.message || "รหัสผ่านไม่ถูกต้อง");
     const out = await getJson({ action: "deleteLeaveRecord", uuid: x.id, adminName: approver().name || "Admin" });
     if (out.status !== "success") throw new Error(out.message || "ลบไม่สำเร็จ");
-    await load();
+    state.data.leave = state.data.leave.filter((i) => i !== x);
+    window.PortalRender.renderAll();
   };
 
   $("tbody-leave").addEventListener("click", async (e) => {
@@ -137,16 +164,25 @@
   // ปุ่มโซ่: ส่งออก Excel แล้วเปิดหน้าอัปโหลด SSI
   $("btnSync").addEventListener("click", async () => {
     if (!shown.length) return Swal.fire({ icon: "warning", title: "ไม่มีข้อมูลให้ส่งออก" });
-    const ok = await Swal.fire({ title: `ส่งออก ${shown.length} รายการ?`, text: "ตามตัวกรองปัจจุบัน", showCancelButton: true, confirmButtonText: "ดาวน์โหลด Excel", cancelButtonText: "ยกเลิก" });
-    if (!ok.isConfirmed) return;
+    const pages = window.PortalPager().map((rows) => rows.map((tr) => shown.find((x) => x.id === tr.dataset.id)?.raw).filter(Boolean));
+    const boxes = () => [...document.querySelectorAll(".lv-page")];
+    const { value: picked } = await Swal.fire({ title: "ส่งออกประวัติเป็น Excel", showCancelButton: true, confirmButtonText: "ดาวน์โหลด Excel", cancelButtonText: "ยกเลิก", confirmButtonColor: "#1D6F42",
+      html: `<div style="max-height:300px;overflow:auto;text-align:left"><label style="display:block;padding:8px"><input type="checkbox" id="lvAll"> <b>เลือก/ยกเลิกทั้งหมด</b></label>${pages.map((p, i) => `<label style="display:block;padding:8px"><input type="checkbox" class="lv-page" value="${i}"> ข้อมูลหน้า ${i + 1} (${p.length} รายการ)</label>`).join("")}</div>`,
+      didOpen: () => ($("lvAll").onchange = (e) => boxes().forEach((b) => (b.checked = e.target.checked))),
+      preConfirm: () => {
+        const list = boxes().filter((b) => b.checked).map((b) => Number(b.value));
+        if (!list.length) Swal.showValidationMessage("กรุณาเลือกอย่างน้อย 1 หน้า");
+        return list.length ? list : false;
+      } });
+    if (!picked) return;
     setLoading(true, "กำลังสร้างไฟล์ Excel...");
     try {
-      const res = await fetch(EXPORT_API, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ action: "exportHistory", data: shown.map((x) => x.raw) }) });
+      const res = await fetch(EXPORT_API, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ action: "exportHistory", data: picked.flatMap((i) => pages[i]) }) });
       const out = await res.json();
       if (out.error) throw new Error(out.error);
       const a = document.createElement("a");
       a.href = `data:${out.mimeType};base64,${out.data}`;
-      a.download = "BUS-LeaveSystem.xlsx";
+      a.download = `BUS-LeaveSystem-${picked.length === pages.length ? "All" : `Pages-${picked.map((i) => i + 1).join("-")}`}.xlsx`;
       a.click();
       setLoading(false);
       const next = await Swal.fire({ icon: "success", title: "ดาวน์โหลดแล้ว", confirmButtonText: "เปิดหน้าอัปโหลด", showCancelButton: true, cancelButtonText: "ปิด" });
@@ -158,6 +194,6 @@
   });
 
   $("btnLoadData").addEventListener("click", load);
-  $("btnResetFilter").addEventListener("click", () => setTimeout(load));
+  $("btnResetFilter").addEventListener("click", () => { $("queueFilter").value = ""; setTimeout(load); });
   window.PortalAuth.ready.then(load);
 })();
