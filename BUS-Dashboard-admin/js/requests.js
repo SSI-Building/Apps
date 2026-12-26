@@ -7,10 +7,42 @@
   const $ = (id) => document.getElementById(id);
   const { esc, statusBadge } = window.PortalUtils;
   const state = window.PortalState;
+  state.pages = Object.assign({ leave: 1, ot: 1, time: 1, summary: 1, employees: 1 }, state.pages);
+
   // ระดับที่อนุมัติได้ของแต่ละแท็บ
   const ROLE = { time: "N1", ot: "N2" };
   const allowed = (kind) => window.PortalAuth.user?.role === ROLE[kind];
   const message = { ot: "กำลังโหลดข้อมูล...", time: "กำลังโหลดข้อมูล..." };
+  const observedBoxes = { ot: null, time: null };
+
+  const getPageSize = (scrollBox) => {
+    const fallback = Math.max(1, Number(window.PortalConfig.pageSize) || 10);
+    const size = window.AutoPaginator?.calcRowsPerPage
+      ? window.AutoPaginator.calcRowsPerPage(scrollBox, fallback)
+      : fallback;
+    window.PortalConfig.pageSize = size;
+    return size;
+  };
+
+  const ensureObserver = (kind, tbody) => {
+    const box = tbody?.closest(".table-scroll-box, .table-wrap, .table-responsive") || tbody?.parentElement?.parentElement;
+    if (!box || box === observedBoxes[kind]) return;
+    observedBoxes[kind] = box;
+    const rerender = () => {
+      if (state.activeView === kind && state.data[kind]?.length) {
+        if (kind === "ot") window.renderOtView();
+        else window.renderTimeView();
+      }
+    };
+    if (window.AutoPaginator?.observe) window.AutoPaginator.observe(box, rerender);
+    else if ("ResizeObserver" in window) {
+      let timer = null;
+      new ResizeObserver(() => {
+        clearTimeout(timer);
+        timer = setTimeout(rerender, 80);
+      }).observe(box);
+    }
+  };
 
   const load = async (kind) => {
     try {
@@ -44,11 +76,18 @@
         (!f.startDate || r.date >= f.startDate) &&
         (!f.endDate || r.date <= f.endDate))
       .sort((a, b) => (state.sortDesc ? -1 : 1) * `${a.created}`.localeCompare(`${b.created}`));
-    const size = window.PortalConfig.pageSize;
-    state.page = Math.min(state.page, Math.max(1, Math.ceil(rows.length / size)));
 
-    $(`tbody-${kind}`).innerHTML = rows.length
-      ? rows.slice((state.page - 1) * size, state.page * size).map((r) =>
+    const tbody = $(`tbody-${kind}`);
+    ensureObserver(kind, tbody);
+    const box = tbody?.closest(".table-scroll-box, .table-wrap, .table-responsive") || tbody?.parentElement?.parentElement;
+    const size = getPageSize(box);
+    const pages = Math.max(1, Math.ceil(rows.length / size));
+    const currentPage = Math.min(Math.max(1, Number(state.pages[kind] ?? state.page) || 1), pages);
+    state.pages[kind] = currentPage;
+    state.page = currentPage;
+
+    tbody.innerHTML = rows.length
+      ? rows.slice((currentPage - 1) * size, currentPage * size).map((r) =>
           `<tr>${cells(r).map((v) => `<td>${esc(v || "-")}</td>`).join("")}<td>${statusBadge(r.status)}</td><td>${r.status !== "pending"
             ? `<small title="${esc(r.remark || "")}">ดำเนินการแล้ว${r.approver ? `<br>${esc(r.approver)}` : ""}</small>${r.status === "approved" ? ` <button type="button" class="btn-sm" data-print="${esc(r.id)}" title="พิมพ์ PDF" aria-label="พิมพ์ PDF"><i class="fas fa-print"></i></button>` : ""}`
             : allowed(kind)
@@ -102,7 +141,6 @@
     buttons.forEach((b) => (b.disabled = true));
     window.PortalUtils.setLoading(true, "กำลังบันทึก...");
     try {
-      // ดึงข้อมูลล่าสุดก่อน เผื่อมีคนดำเนินการไปแล้ว
       await load(pending.moduleName);
       const current = state.data[pending.moduleName].find((x) => x.id === pending.id);
       if (!allowed(pending.moduleName)) throw new Error(`เฉพาะ ${ROLE[pending.moduleName]} เท่านั้นที่ดำเนินการได้`);
@@ -133,6 +171,11 @@
   };
 
   const loadAll = () => { load("ot"); load("time"); };
-  $("btnLoadData").addEventListener("click", loadAll);
+  $("btnLoadData").addEventListener("click", () => {
+    state.pages.ot = 1;
+    state.pages.time = 1;
+    state.page = 1;
+    loadAll();
+  });
   window.PortalAuth.ready.then(loadAll);
 })();
