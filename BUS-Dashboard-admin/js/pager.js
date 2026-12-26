@@ -1,0 +1,75 @@
+// แบ่งหน้าชุดเดียวใช้ทุกแท็บ: วัดความสูงแถวจริง ให้พอดีจอโดยไม่ต้องเลื่อนทั้งหน้า
+(() => {
+  window.PortalConfig.pageSize = 1e9; // ให้ทุกโมดูลวาดครบ แล้วไฟล์นี้ตัดหน้าเอง
+  window.PortalRender.renderPagination = () => {};
+  document.head.insertAdjacentHTML("beforeend", `<style>
+  @media screen {
+    body { height:100vh; height:100dvh; box-sizing:border-box; overflow:hidden; }
+    .portal-shell { height:100%; display:flex; flex-direction:column; min-height:0; }
+    .portal-shell > * { flex-shrink:0; }
+    .portal-shell > .view-panel:not([hidden]) { flex:1 1 0; min-height:0; }
+    .view-panel:not([hidden]):not(#view-employees) { display:flex; flex-direction:column; }
+    .view-panel > :not(.table-card) { flex-shrink:0; }
+    .view-panel .table-card { flex:1; min-height:160px; display:flex; flex-direction:column; }
+    .view-panel .table-scroll-box { flex:1; min-height:0; overflow:auto; }
+    #view-employees:not([hidden]) { display:grid; grid-template-rows:minmax(0,1fr); }
+    #employeeForm { overflow:auto; min-height:0; }
+    .emp-list { display:flex; flex-direction:column; min-height:0; }
+    .portal-table tr[hidden], .sum-pager { display:none !important; }
+    #paginationBar { padding-top:8px; }
+  }
+  @media screen and (max-width:1100px) { #view-employees:not([hidden]) { grid-template-rows:minmax(0,38%) minmax(0,1fr); } }
+  @media screen and (max-width:760px) { .summary-strip { grid-template-columns:repeat(4,1fr); gap:4px; font-size:.7rem; } }
+  </style>`);
+
+  const bar = document.getElementById("paginationBar");
+  const page = {};
+  let pages = [], queued = false;
+  const view = () => window.PortalState.activeView;
+  const panel = () => document.getElementById(`view-${view()}`);
+
+  const show = () => {
+    const n = pages.length, p = (page[view()] = Math.min(Math.max(page[view()] || 1, 1), n || 1));
+    pages.forEach((rows, i) => rows.forEach((tr) => (tr.hidden = i !== p - 1)));
+    bar.hidden = !n;
+    const nums = [...new Set([1, p - 1, p, p + 1, n])].filter((i) => i >= 1 && i <= n).sort((a, b) => a - b);
+    const btn = (i, label, off) => `<button type="button" class="page-btn ${i === p && label === i ? "active" : ""}" data-pg="${i}" ${off ? "disabled" : ""}>${label}</button>`;
+    bar.innerHTML = btn(p - 1, "‹", p <= 1) + nums.map((i, k) => (k && i - nums[k - 1] > 1 ? "<span>…</span>" : "") + btn(i, i)).join("") + btn(p + 1, "›", p >= n);
+  };
+
+  const fit = () => {
+    queued = false;
+    const box = panel().querySelector(".table-scroll-box");
+    const rows = [...box.querySelectorAll("tbody tr")];
+    rows.forEach((tr) => (tr.hidden = false));
+    box.scrollTop = 0;
+    const room = box.clientHeight - box.querySelector("thead").offsetHeight - 14;
+    let used = 0;
+    pages = [];
+    rows.forEach((tr) => {
+      const h = tr.getBoundingClientRect().height + (parseFloat(getComputedStyle(tr).marginBottom) || 0);
+      if (!pages.length || used + h > room) { pages.push([]); used = 0; }
+      pages[pages.length - 1].push(tr);
+      used += h;
+    });
+    show();
+  };
+  const schedule = () => { if (!queued) { queued = true; requestAnimationFrame(fit); } };
+
+  const resize = new ResizeObserver(schedule);
+  document.querySelectorAll(".view-panel .table-scroll-box").forEach((box) => {
+    resize.observe(box);
+    new MutationObserver(schedule).observe(box.querySelector("tbody"), { childList: true });
+  });
+  bar.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-pg]");
+    if (b) { page[view()] = Number(b.dataset.pg); show(); }
+  });
+  // เปลี่ยนตัวกรอง/การเรียง กลับหน้า 1
+  const first = (e) => { if (e.target.closest("#filterToolbar, .sum-bar, .mode-switch, .emp-list-head, thead")) { page[view()] = 1; schedule(); } };
+  document.addEventListener("input", first, true);
+  document.addEventListener("click", first, true);
+  document.querySelector(".main-nav-tabs").addEventListener("click", () => setTimeout(schedule));
+  document.fonts?.ready.then(schedule);
+  schedule();
+})();
