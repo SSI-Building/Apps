@@ -19,7 +19,6 @@
     <p class="loading-text">กำลังโหลดข้อมูล...</p>
   </div>
 
-  <!-- Auth Gate -->
   <div class="auth-gate" id="authGate">
     <div class="modal-card">
       <h2>BUS EasyLeave</h2>
@@ -42,22 +41,22 @@
       </div>
 
       <nav class="main-nav-tabs" role="tablist" aria-label="เมนูหลัก">
-        <button type="button" class="nav-tab active" data-view="leave" role="tab" aria-selected="true">
-          <i class="fas fa-calendar-days"></i> <span class="lb" data-s="การลา">อนุมัติการลา</span> <span class="tab-count" id="count-leave">0</span>
-        </button>
-        <button type="button" class="nav-tab" data-view="ot" role="tab" aria-selected="false">
-          <i class="fas fa-business-time"></i> <span class="lb" data-s="OT">อนุมัติ OT</span> <span class="tab-count" id="count-ot">0</span>
-        </button>
-        <button type="button" class="nav-tab" data-view="time" role="tab" aria-selected="false">
-          <i class="fas fa-clock-rotate-left"></i> <span class="lb" data-s="ลืมเวลา">ลืมบันทึกเวลา</span> <span class="tab-count" id="count-time">0</span>
-        </button>
-        <button type="button" class="nav-tab" data-view="summary" role="tab" aria-selected="false">
-          <i class="fas fa-table-cells-large"></i> <span class="lb" data-s="สรุป">ตารางสรุปพนักงาน</span>
-        </button>
-        <button type="button" class="nav-tab" data-view="employees" role="tab" aria-selected="false">
-          <i class="fas fa-users-gear"></i> <span class="lb" data-s="พนักงาน">เพิ่ม-ลบ รายชื่อพนักงาน</span>
-        </button>
-      </nav>
+            <button type="button" class="nav-tab active" data-view="leave" role="tab" aria-selected="true">
+              <i class="fas fa-calendar-days"></i> <span class="lb" data-s="การลา">อนุมัติการลา</span> <span class="tab-count" id="count-leave">0</span>
+            </button>
+            <button type="button" class="nav-tab" data-view="ot" role="tab" aria-selected="false">
+              <i class="fas fa-business-time"></i> <span class="lb" data-s="OT">อนุมัติ OT</span> <span class="tab-count" id="count-ot">0</span>
+            </button>
+            <button type="button" class="nav-tab" data-view="time" role="tab" aria-selected="false">
+              <i class="fas fa-clock-rotate-left"></i> <span class="lb" data-s="ลืมเวลา">ลืมบันทึกเวลา</span> <span class="tab-count" id="count-time">0</span>
+            </button>
+            <button type="button" class="nav-tab" data-view="summary" role="tab" aria-selected="false">
+              <i class="fas fa-table-cells-large"></i> <span class="lb" data-s="สรุป">ตารางสรุปพนักงาน</span>
+            </button>
+            <button type="button" class="nav-tab" data-view="employees" role="tab" aria-selected="false">
+              <i class="fas fa-users-gear"></i> <span class="lb" data-s="พนักงาน">เพิ่ม-ลบ รายชื่อพนักงาน</span>
+            </button>
+          </nav>
 
       <div class="user-pill">
         <div class="user-avatar"><i class="fas fa-user-shield"></i></div>
@@ -84,9 +83,7 @@
         <button type="button" id="btnSortOrder" class="btn-info">
           <i class="fas fa-arrow-down-wide-short"></i> เรียงลำดับ <span class="badge-soft">ล่าสุดก่อน</span>
         </button>
-        <button type="button" id="btnSync" class="btn-sync" aria-label="Sync ข้อมูลกับระบบโรงงาน">
-          <i class="fas fa-link"></i>
-        </button>
+        <button type="button" id="btnSync" class="btn-sync" aria-label="Sync ข้อมูลกับระบบโรงงาน"><i class="fas fa-link"></i></button>
       </div>
       <div class="filter-panel" id="filterPanel" hidden>
         <label class="field-inline">
@@ -114,11 +111,11 @@
         </label>
         <div class="filter-actions">
           <button type="button" id="btnResetFilter" class="btn-muted">
-            <i class="fas fa-rotate-left"></i> Default
-          </button>
+          <i class="fas fa-rotate-left"></i> Default
+        </button>
           <button type="button" id="btnLoadData" class="btn-primary">
-            <i class="fas fa-rotate"></i> Load Data
-          </button>
+          <i class="fas fa-rotate"></i> Load Data
+        </button>
         </div>
       </div>
     </section>
@@ -148,7 +145,6 @@
           </table>
         </div>
       </div>
-      <div id="pagination-leave"></div>
     </section>
 
     <!-- View 2: อนุมัติ OT -->
@@ -174,7 +170,6 @@
           </table>
         </div>
       </div>
-      <div id="pagination-ot"></div>
     </section>
 
     <!-- View 3: ลืมบันทึกเวลา -->
@@ -199,7 +194,6 @@
           </table>
         </div>
       </div>
-      <div id="pagination-time"></div>
     </section>
 
     <!-- View 4: ตารางสรุปข้อมูลภาพรวมพนักงานทุกคน -->
@@ -220,17 +214,7 @@
       </div>
       <div class="toolbar-card sum-bar">
         <input type="search" id="sumSearch" placeholder="ค้นหาชื่อ รหัส หรือตำแหน่ง..." aria-label="ค้นหาพนักงาน" />
-        <select id="sumSort" aria-label="เรียงตาม">
-          <option value="code">รหัสพนักงาน</option>
-          <option value="name">ชื่อ-สกุล</option>
-          <option value="dept">ตำแหน่ง</option>
-          <option value="total">วันลารวม</option>
-          <option value="al">ลาพักร้อน</option>
-          <option value="sl">ลาป่วย</option>
-          <option value="bl">ลากิจ</option>
-          <option value="ot">OT รวม</option>
-          <option value="missed">ลืมบันทึกเวลา</option>
-        </select>
+        <select id="sumSort" aria-label="เรียงตาม"><option value="code">รหัสพนักงาน</option><option value="name">ชื่อ-สกุล</option><option value="dept">ตำแหน่ง</option><option value="total">วันลารวม</option><option value="al">ลาพักร้อน</option><option value="sl">ลาป่วย</option><option value="bl">ลากิจ</option><option value="otHours">OT รวม</option><option value="missed">ลืมบันทึกเวลา</option></select>
         <button type="button" id="sumDir" class="btn-muted"></button>
       </div>
       <div class="table-card">
@@ -252,8 +236,7 @@
           </table>
         </div>
       </div>
-      <div id="pagination-summary"></div>
-      <div class="sum-pager" hidden>
+      <div class="sum-pager">
         <button type="button" id="sumPrev" class="btn-light-outline" aria-label="หน้าก่อน"><i class="fas fa-chevron-left"></i></button>
         <span id="sumInfo"></span>
         <button type="button" id="sumNext" class="btn-light-outline" aria-label="หน้าถัดไป"><i class="fas fa-chevron-right"></i></button>
@@ -276,14 +259,7 @@
         <fieldset>
           <legend><i class="fas fa-briefcase"></i> 2. ตำแหน่งงาน</legend>
           <label class="full"><span>ระบุตำแหน่ง หรือเลือกจากรายการด้านล่าง <b>*</b></span><input type="text" id="empPositionInput" placeholder="พิมพ์ตำแหน่งหรือคลิกเลือก..." required /></label>
-          <div class="chips full" id="positionChips">
-            <button type="button" class="chip" aria-pressed="false">Cleaning</button>
-            <button type="button" class="chip" aria-pressed="false">คนสวน</button>
-            <button type="button" class="chip" aria-pressed="false">พนักงานขับรถบรรทุกขยะ</button>
-            <button type="button" class="chip" aria-pressed="false">พนักงานประจำรถขยะ</button>
-            <button type="button" class="chip" aria-pressed="false">Building</button>
-            <button type="button" class="chip" aria-pressed="false">ตัดหญ้าบนบ่อ</button>
-          </div>
+          <div class="chips full" id="positionChips"><button type="button" class="chip" aria-pressed="false">Cleaning</button><button type="button" class="chip" aria-pressed="false">คนสวน</button><button type="button" class="chip" aria-pressed="false">พนักงานขับรถบรรทุกขยะ</button><button type="button" class="chip" aria-pressed="false">พนักงานประจำรถขยะ</button><button type="button" class="chip" aria-pressed="false">Building</button><button type="button" class="chip" aria-pressed="false">ตัดหญ้าบนบ่อ</button></div>
         </fieldset>
         <fieldset>
           <legend><i class="fas fa-calendar-days"></i> 3. สิทธิ์วันลาเริ่มต้น</legend>
@@ -302,29 +278,16 @@
         <div class="table-card">
           <div class="table-scroll-box">
             <table class="portal-table">
-              <thead>
-                <tr>
-                  <th>รหัสพนักงาน</th>
-                  <th>ชื่อ-สกุล</th>
-                  <th>ตำแหน่ง</th>
-                  <th>วันเริ่มงาน</th>
-                  <th>พักร้อน</th>
-                  <th>ลาป่วย</th>
-                  <th>ลากิจ</th>
-                  <th>อายุงาน</th>
-                  <th>จัดการ</th>
-                </tr>
-              </thead>
+              <thead><tr><th>รหัสพนักงาน</th><th>ชื่อ-สกุล</th><th>ตำแหน่ง</th><th>วันเริ่มงาน</th><th>พักร้อน</th><th>ลาป่วย</th><th>ลากิจ</th><th>อายุงาน</th><th>จัดการ</th></tr></thead>
               <tbody id="tbody-employees"></tbody>
             </table>
           </div>
         </div>
-        <div id="pagination-employees"></div>
       </div>
     </section>
 
-    <!-- Fallback Pagination (เผื่อโค้ดเก่าอ้างอิง) -->
-    <footer class="pagination-wrap" id="paginationBar" hidden></footer>
+    <!-- Pagination -->
+    <footer class="pagination-wrap" id="paginationBar"></footer>
   </div>
 
   <!-- Decision Modal -->
@@ -360,21 +323,10 @@
 
   <div id="printArea"></div>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-  <datalist id="positionList">
-    <option value="Cleaning">
-    <option value="คนสวน">
-    <option value="พนักงานขับรถบรรทุกขยะ">
-    <option value="พนักงานประจำรถขยะ">
-    <option value="Building">
-    <option value="ตัดหญ้าบนบ่อ">
-  </datalist>
-
+  <datalist id="positionList"><option value="Cleaning"><option value="คนสวน"><option value="พนักงานขับรถบรรทุกขยะ"><option value="พนักงานประจำรถขยะ"><option value="Building"><option value="ตัดหญ้าบนบ่อ"></datalist>
   <div class="modal-backdrop" id="editModal" hidden>
     <form class="modal-card" id="editForm">
-      <div class="modal-head">
-        <h3>แก้ไขข้อมูลพนักงาน</h3>
-        <button type="button" class="icon-close" data-close="editModal" aria-label="ปิด"><i class="fas fa-xmark"></i></button>
-      </div>
+      <div class="modal-head"><h3>แก้ไขข้อมูลพนักงาน</h3><button type="button" class="icon-close" data-close="editModal" aria-label="ปิด"><i class="fas fa-xmark"></i></button></div>
       <div class="edit-grid">
         <label><span>รหัสพนักงาน *</span><input type="text" id="editCode" required /></label>
         <label><span>วันเริ่มงาน *</span><input type="date" id="editStart" required /></label>
@@ -383,55 +335,17 @@
         <label><span>ลาป่วย (วัน)</span><input type="number" id="editSl" min="0" step="0.5" /></label>
         <label><span>ลากิจ (วัน)</span><input type="number" id="editBl" min="0" step="0.5" /></label>
       </div>
-      <div class="modal-foot">
-        <button type="button" class="btn-light-outline" data-close="editModal">ยกเลิก</button>
-        <button type="submit" class="btn-primary" id="saveEdit">บันทึกการแก้ไข</button>
-      </div>
+      <div class="modal-foot"><button type="button" class="btn-light-outline" data-close="editModal">ยกเลิก</button><button type="submit" class="btn-primary" id="saveEdit">บันทึกการแก้ไข</button></div>
     </form>
   </div>
-
   <div class="modal-backdrop" id="deleteModal" hidden>
     <div class="modal-card">
       <div class="modal-head"><h3>ยืนยันการลบ</h3></div>
       <p id="deleteText"></p>
-      <div class="modal-foot">
-        <button type="button" class="btn-light-outline" data-close="deleteModal">ยกเลิก</button>
-        <button type="button" class="btn-danger" id="confirmDelete">ยืนยันลบ</button>
-      </div>
+      <div class="modal-foot"><button type="button" class="btn-light-outline" data-close="deleteModal">ยกเลิก</button><button type="button" class="btn-danger" id="confirmDelete">ยืนยันลบ</button></div>
     </div>
   </div>
   <div class="toast" id="toast" role="status"></div>
-
-  <!-- ปุ่มลอยเปิด AI ผู้ช่วย -->
-  <button id="ai-fab-btn" class="ai-fab-btn" type="button" title="AI ผู้ช่วย">
-    <i class="fas fa-robot"></i>
-    <span id="ai-fab-badge" class="ai-fab-badge" hidden>0</span>
-  </button>
-
-  <!-- หน้าต่างแชต AI -->
-  <div id="ai-chat-window" class="ai-chat-window hidden">
-    <div class="ai-chat-header">
-      <div>
-        <strong>🤖 AI ผู้ช่วย EasyLeave</strong>
-        <small>สั่งค้นหา / กรองคิว / อนุมัติด่วน / สรุปผล</small>
-      </div>
-      <div class="ai-chat-header-actions">
-        <button type="button" id="ai-clear-btn" title="ล้างแชต"><i class="fas fa-trash-alt"></i></button>
-        <button type="button" id="ai-close-btn" title="ปิด"><i class="fas fa-times"></i></button>
-      </div>
-    </div>
-    <div id="ai-chat-messages" class="ai-chat-messages"></div>
-    <div class="ai-quick-chips">
-      <button type="button" data-ai-cmd="สรุปข้อมูล">📊 สรุป</button>
-      <button type="button" data-ai-cmd="ขอดูงานของฉัน">⚡ งานรอฉัน</button>
-      <button type="button" data-ai-cmd="อนุมัติ">✅ อนุมัติ</button>
-      <button type="button" data-ai-cmd="รีเซ็ต">🧹 ล้างค่า</button>
-    </div>
-    <div class="ai-chat-input-bar">
-      <input type="text" id="ai-chat-input" placeholder="พิมพ์คำสั่ง เช่น ค้นหาสมชาย เดือนนี้..." />
-      <button type="button" id="ai-send-btn"><i class="fas fa-paper-plane"></i></button>
-    </div>
-  </div>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
   <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
@@ -446,8 +360,7 @@
   <script src="js/requests.js"></script>
   <script src="js/summary.js"></script>
   <script src="js/employees.js"></script>
-  <script src="js/ai-assistant.js"></script>
-  <script>
+<script>
     // ใส่ชื่อคอลัมน์ให้แต่ละช่อง เพื่อแสดงเป็นการ์ดบนมือถือ
     document.querySelectorAll(".portal-table").forEach((table) => {
       const heads = [...table.querySelectorAll("th")].map((th) => th.textContent.trim());
@@ -458,7 +371,7 @@
       label();
     });
   </script>
-  <script>
+<script>
     // เปิด/ปิดตัวกรอง และแสดงจำนวนตัวกรองที่เลือกไว้
     (() => {
       const $ = (id) => document.getElementById(id);
