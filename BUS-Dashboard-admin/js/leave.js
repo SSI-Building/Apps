@@ -89,20 +89,18 @@
   };
 
   const askPassword = async () => {
-    const { value } = await Swal.fire({ title: "ยืนยันรหัสผ่าน", input: "password", showCancelButton: true, confirmButtonText: "ยืนยัน", cancelButtonText: "ยกเลิก" });
+    const { value } = await Swal.fire({ title: "ยืนยันรหัสผ่าน", input: "password", inputAttributes: { autocomplete: "new-password" }, showCancelButton: true, confirmButtonText: "ยืนยัน", cancelButtonText: "ยกเลิก" });
     if (!value) return false;
     const out = await getJson({ action: "verifyWebPassword", password: value });
     if (out.status !== "success") throw new Error(out.message || "รหัสผ่านไม่ถูกต้อง");
     return true;
   };
 
-  let unlocked = false;
   const decide = async (x, act) => {
     const me = approver(), r = x.raw, vip = act === "vip", status = act === "no" ? "Rejected" : "Approved";
     const step = vip ? "N3" : nextStep(r);
-    if (!unlocked && !(unlocked = await askPassword())) return;
-    const { value: comment, isConfirmed } = await Swal.fire({ title: `${status === "Approved" ? "อนุมัติ" : "ไม่อนุมัติ"} (${step}) ${esc(x.name)}`, input: "text", inputLabel: "ความเห็น", inputValue: status === "Approved" ? "เห็นสมควร" : "ไม่เห็นสมควร", showCancelButton: true, confirmButtonText: "ยืนยัน", cancelButtonText: "ยกเลิก" });
-    if (!isConfirmed) return;
+    const comment = await window.askComment(status === "Approved", `${status === "Approved" ? "อนุมัติ" : "ไม่อนุมัติ"} (${step}) ${x.name}`);
+    if (comment === null) return;
     setLoading(true, "กำลังบันทึก...");
     const out = await getJson({ action: "multiStepApprove", uuid: x.id, step, status, adminName: me.name, adminRole: me.role, vipApproveAll: vip, comment });
     setLoading(false);

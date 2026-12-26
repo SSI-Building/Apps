@@ -95,6 +95,9 @@
   window.applyDecision = async (status) => {
     const pending = state.pendingDecision;
     if (!pending || !API[pending.moduleName]) return localDecision(status);
+    const approve = status === "approved";
+    const remark = await window.askComment(approve, approve ? "อนุมัติคำขอ" : "ไม่อนุมัติคำขอ", pending.moduleName);
+    if (remark === null) return;
     const buttons = [$("btnApproveItem"), $("btnRejectItem")];
     buttons.forEach((b) => (b.disabled = true));
     window.PortalUtils.setLoading(true, "กำลังบันทึก...");
@@ -113,7 +116,7 @@
         method: "POST",
         body: JSON.stringify({
           action: "updateStatus", requestId: pending.id, status,
-          approverName: $("adminName").textContent.trim(), remark: $("decisionRemark").value.trim()
+          approverName: $("adminName").textContent.trim(), remark
         })
       });
       const out = await res.json();
