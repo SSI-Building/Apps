@@ -394,5 +394,36 @@
       document.querySelector(".main-nav-tabs").addEventListener("click", () => setTimeout(count));
     })();
   </script>
+
+      <!-- ปุ่มลอยเปิด AI ผู้ช่วย -->
+    <button id="ai-fab-btn" class="ai-fab-btn" type="button" title="AI ผู้ช่วย">
+      <i class="fas fa-robot"></i>
+      <span id="ai-fab-badge" class="ai-fab-badge" hidden>0</span>
+    </button>
+
+    <!-- หน้าต่างแชต AI -->
+    <div id="ai-chat-window" class="ai-chat-window hidden">
+      <div class="ai-chat-header">
+        <div>
+          <strong>🤖 AI ผู้ช่วย EasyLeave</strong>
+          <small>สั่งค้นหา / กรองคิว / อนุมัติด่วน / สรุปผล</small>
+        </div>
+        <div class="ai-chat-header-actions">
+          <button type="button" id="ai-clear-btn" title="ล้างแชต"><i class="fas fa-trash-alt"></i></button>
+          <button type="button" id="ai-close-btn" title="ปิด"><i class="fas fa-times"></i></button>
+        </div>
+      </div>
+      <div id="ai-chat-messages" class="ai-chat-messages"></div>
+      <div class="ai-quick-chips">
+        <button type="button" data-ai-cmd="สรุปข้อมูล">📊 สรุป</button>
+        <button type="button" data-ai-cmd="ขอดูงานของฉัน">⚡ งานรอฉัน</button>
+        <button type="button" data-ai-cmd="อนุมัติ">✅ อนุมัติ</button>
+        <button type="button" data-ai-cmd="รีเซ็ต">🧹 ล้างค่า</button>
+      </div>
+      <div class="ai-chat-input-bar">
+        <input type="text" id="ai-chat-input" placeholder="พิมพ์คำสั่ง เช่น ค้นหาสมชาย เดือนนี้..." />
+        <button type="button" id="ai-send-btn"><i class="fas fa-paper-plane"></i></button>
+      </div>
+    </div>
 </body>
 </html>

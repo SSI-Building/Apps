@@ -241,3 +241,86 @@ tr.clickable { cursor: pointer; }
 /* ความเห็นด่วน */
 .quick-comment { display: flex; flex-direction: column; gap: 10px; text-align: left; font-size: .9rem; font-weight: 600; }
 .quick-comment .chip { border-radius: 99px; background: var(--soft); }
+/* ล็อกหน้าเว็บให้พอดีหน้าจอ 100dvh ไม่ต้องเลื่อนทั้งหน้า */
+html, body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+
+.app-shell, .main-content, .tab-panel.active {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0; /* สำคัญมาก เพื่อให้ลูกที่ใช้ flex:1 หดได้ */
+}
+
+/* ส่วนหัว / ฟิลเตอร์ ไม่หด */
+.tab-header, .filter-bar {
+  flex-shrink: 0;
+}
+
+/* กรอบตารางยืดเต็มพื้นที่ที่เหลือ */
+.table-scroll-box {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: auto;
+  overflow-y: auto; /* เผื่อจอมือถือเล็กมากยังเลื่อนในตารางได้ */
+  position: relative;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+}
+
+/* ตรึงหัวตารางให้อยู่บนสุดเสมอ */
+.table-scroll-box table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: #f8fafc;
+}
+
+/* แถบเปลี่ยนหน้าตรึงล่างสุดเสมอ ไม่ต้องเลื่อนหน้า */
+.pagination-bar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  margin-top: 8px;
+  background: #ffffff;
+  border-top: 1px solid #e2e8f0;
+}
+
+.pagination-bar .page-info {
+  font-size: 0.85rem;
+  color: #64748b;
+}
+
+.pagination-bar .page-buttons {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.pagination-bar button {
+  min-width: 32px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  background: #fff;
+  color: #334155;
+  cursor: pointer;
+}
+
+.pagination-bar button.active {
+  background: #2563eb;
+  color: #fff;
+  border-color: #2563eb;
+}
+
+.pagination-bar button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
