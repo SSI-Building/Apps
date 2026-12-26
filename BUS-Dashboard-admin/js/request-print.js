@@ -162,10 +162,21 @@ window.printRequest = async (kind, r) => {
   doc.rect(left, y, width, signBoxH);
 
   doc.setFontSize(11.5);
-  drawText("ลงชื่อ ...................................................... ผู้ขออนุมัติ", centerX, y + 10.5, { align: "center" });
-  drawText(`( ${safe(r.name)} )`, centerX, y + 17.5, { align: "center" });
-  drawText("ตำแหน่ง: พนักงาน", centerX, y + 24.5, { align: "center" });
-  drawText(`วันที่: ${thaiDate(r.created)}`, centerX, y + 31.5, { align: "center" });
+  const signLine = ".............................................";
+  const signBlock = (x, role, name, position, date, signedName) => {
+    drawText(`ลงชื่อ ${signLine} ${role}`, x, y + 10.5, { align: "center" });
+    if (signedName) {
+      // วางชื่อไว้กลางเส้นประ
+      const total = doc.getTextWidth(`ลงชื่อ ${signLine} ${role}`);
+      const lineMid = x - total / 2 + doc.getTextWidth("ลงชื่อ ") + doc.getTextWidth(signLine) / 2;
+      drawText(signedName, lineMid, y + 9.5, { align: "center" });
+    }
+    drawText(`( ${safe(name)} )`, x, y + 17.5, { align: "center" });
+    drawText(`ตำแหน่ง: ${position}`, x, y + 24.5, { align: "center" });
+    drawText(`วันที่: ${date}`, x, y + 31.5, { align: "center" });
+  };
+  signBlock(left + width / 4, "ผู้ขออนุมัติ", r.name, "พนักงาน", thaiDate(r.created));
+  signBlock(left + (width * 3) / 4, "ผู้อนุมัติ", r.approver, `ผู้อนุมัติระดับ ${isOt ? "N2" : "N1"}`, thaiDate(r.approvedAt) || "-", r.approver);
 
   // 6. ฟุตเตอร์
   const footerY = 282;
