@@ -1,0 +1,40 @@
+/* มุมมองโทรศัพท์: เลื่อนหน้าได้ตามปกติ ปุ่มไม่ตัดคำ ไม่มีอะไรลอยบังเนื้อหา */
+@media screen and (max-width:760px) {
+  html body { height:auto; overflow-x:hidden; overflow-y:auto; padding-bottom:calc(96px + env(safe-area-inset-bottom)); }
+  html body button, html body .badge-soft { white-space:nowrap; }
+  .table-card { min-height:0; }
+  .portal-table tr { padding:6px 14px; }
+  .portal-table td { padding:6px 0; font-size:.9rem; }
+  .view-panel { scroll-margin-top:8px; }
+
+  /* แถบกรอง */
+  #filterToolbar .filter-bar { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)) auto; gap:8px; }
+  #filterToolbar .q-tabs, #filterToolbar .search-field { grid-column:1/-1; }
+  #filterToolbar .search-field > i { display:none; }
+  #filterToolbar .filter-bar > button { min-width:0; padding:0 6px; font-size:.82rem; }
+  #filterToolbar #btnSortOrder .badge-soft { font-size:.82rem; padding:0; background:none; color:inherit; }
+  #filterToolbar #btnSortOrder { font-size:0; }
+  #filterToolbar #btnSortOrder i { font-size:.9rem; }
+  #filterToolbar #btnSync { width:46px; height:44px; }
+
+  /* สรุป */
+  .summary-strip { grid-template-columns:repeat(2,minmax(0,1fr)) !important; }
+  .summary-strip .kpi-box { flex-direction:column-reverse; justify-content:flex-end; }
+  #view-summary .mode-switch { display:flex; width:100%; }
+  #view-summary .mode-switch button { flex:1; }
+  #sumPrint, #sumExcel { flex:1; }
+  .sum-bar { display:grid !important; grid-template-columns:1fr auto; gap:8px; }
+  .sum-bar #sumSearch { grid-column:1/-1; width:100%; }
+  .sum-bar #sumSort { width:100%; min-width:0; max-width:none; }
+
+  /* พนักงาน: ฟอร์มกับรายชื่อเรียงต่อกัน */
+  #view-employees:not([hidden]) { display:block; }
+  #employeeForm { overflow:visible; margin-bottom:12px; }
+  .emp-list { height:auto; overflow:visible; }
+
+  /* ตัวแบ่งหน้าและแชท */
+  #paginationBar { justify-content:center; align-items:center; gap:14px; overflow:visible; padding:10px 0; }
+  #paginationBar .page-btn { min-width:56px; min-height:44px; font-size:1.2rem; }
+  .topbar #aiFab { position:relative; inset:auto; flex:none; width:44px; height:44px; margin:0 8px 0 auto; font-size:18px; box-shadow:none; }
+  #aiBox { left:8px; right:8px !important; width:auto !important; bottom:calc(84px + env(safe-area-inset-bottom)) !important; height:min(560px,calc(100dvh - 100px)) !important; }
+}
