@@ -18,6 +18,7 @@ window.PortalState = {
   activeView: "leave",
   sortDesc: true,
   page: 1,
+  pages: { leave: 1, ot: 1, time: 1, summary: 1, employees: 1 },
   filters: {
     startDate: "",
     endDate: "",
@@ -39,10 +40,10 @@ window.PortalState = {
 window.PortalUtils = {
   esc(v) {
     return String(v ?? "")
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
+      .replace(/&/g, "&")
+      .replace(/</g, "<")
+      .replace(/>/g, ">")
+      .replace(/"/g, """);
   },
   setLoading(show, text = "กำลังโหลดข้อมูล...") {
     const overlay = document.getElementById("loading-overlay");
@@ -57,6 +58,70 @@ window.PortalUtils = {
     const key = String(status || "pending").toLowerCase();
     const label = window.PortalConfig.statusLabel[key] || status || "รออนุมัติ";
     return `<span class="status-pill status-${window.PortalUtils.esc(key)}">${window.PortalUtils.esc(label)}</span>`;
+  }
+};
+
+window.AutoPaginator = {
+  calcRowsPerPage(scrollBoxEl, fallback = 10) {
+    if (!scrollBoxEl) return fallback;
+    const table = scrollBoxEl.querySelector("table");
+    if (!table) return fallback;
+
+    const headH = table.querySelector("thead")?.getBoundingClientRect().height || 40;
+    const availH = scrollBoxEl.clientHeight - headH - 6;
+    if (availH <= 0) return 1;
+
+    const rowH = table.querySelector("tbody tr")?.getBoundingClientRect().height || 44;
+    return Math.max(1, Math.floor(availH / Math.max(24, rowH)));
+  },
+
+  renderControls(containerEl, { totalItems, currentPage, rowsPerPage, onPageChange }) {
+    if (!containerEl) return;
+    const size = Math.max(1, Number(rowsPerPage) || 10);
+    const totalPages = Math.max(1, Math.ceil(totalItems / size));
+    const page = Math.min(Math.max(1, Number(currentPage) || 1), totalPages);
+
+    containerEl.className = "pagination-bar";
+    containerEl.innerHTML = "";
+    if (!totalItems) return;
+
+    const fromIdx = (page - 1) * size + 1;
+    const toIdx = Math.min(page * size, totalItems);
+
+    const info = document.createElement("div");
+    info.className = "page-info";
+    info.textContent = `แสดง ${fromIdx}–${toIdx} จาก ${totalItems} รายการ (หน้า ${page}/${totalPages})`;
+
+    const btns = document.createElement("div");
+    btns.className = "page-buttons";
+
+    const addBtn = (label, target, disabled, active) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = label;
+      b.disabled = disabled;
+      if (active) b.classList.add("active");
+      b.addEventListener("click", () => onPageChange(target));
+      btns.appendChild(b);
+    };
+
+    addBtn("‹ ก่อนหน้า", page - 1, page <= 1, false);
+    const start = Math.max(1, Math.min(page - 2, totalPages - 4));
+    const end = Math.min(totalPages, start + 4);
+    for (let p = start; p <= end; p++) addBtn(String(p), p, false, p === page);
+    addBtn("ถัดไป ›", page + 1, page >= totalPages, false);
+
+    containerEl.append(info, btns);
+  },
+
+  observe(scrollBoxEl, onResize) {
+    if (!scrollBoxEl || !("ResizeObserver" in window)) return;
+    let timer = null;
+    const ro = new ResizeObserver(() => {
+      clearTimeout(timer);
+      timer = setTimeout(onResize, 80);
+    });
+    ro.observe(scrollBoxEl);
   }
 };
 
@@ -140,14 +205,30 @@ window.PortalRender = {
   },
 
   renderPagination(totalItems) {
-    const wrap = document.getElementById("paginationBar");
-    const totalPages = Math.max(1, Math.ceil(totalItems / window.PortalConfig.pageSize));
-    if (totalItems === 0) { wrap.innerHTML = ""; return; }
-    let html = "";
-    for (let i = 1; i <= totalPages; i++) {
-      html += `<button type="button" class="page-btn ${i === window.PortalState.page ? "active" : ""}" data-page="${i}">${i}</button>`;
-    }
-    wrap.innerHTML = html;
+    const view = window.PortalState.activeView;
+    const wrap =
+      document.getElementById(`pagination-${view}`) ||
+      document.getElementById(`${view}-pagination`) ||
+      document.getElementById("paginationBar");
+    if (!wrap) return;
+
+    const scrollBox = document
+      .getElementById(`tbody-${view}`)
+      ?.closest(".table-scroll-box, .table-wrap, .table-responsive");
+    const fallback = Math.max(1, Number(window.PortalConfig.pageSize) || 10);
+    const rowsPerPage = window.AutoPaginator.calcRowsPerPage(scrollBox, fallback);
+    const currentPage = window.PortalState.pages?.[view] ?? window.PortalState.page;
+
+    window.AutoPaginator.renderControls(wrap, {
+      totalItems,
+      currentPage,
+      rowsPerPage,
+      onPageChange: (nextPage) => {
+        window.PortalState.pages[view] = nextPage;
+        window.PortalState.page = nextPage;
+        window.PortalRender.renderAll();
+      }
+    });
   }
 };
 
@@ -183,11 +264,16 @@ function applyDecision(nextStatus) {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
+  const resetAllPages = () => {
+    window.PortalState.page = 1;
+    Object.keys(window.PortalState.pages).forEach((k) => { window.PortalState.pages[k] = 1; });
+  };
+
   document.querySelectorAll(".nav-tab").forEach((tab) => {
     tab.addEventListener("click", () => {
       const view = tab.dataset.view;
       window.PortalState.activeView = view;
-      window.PortalState.page = 1;
+      window.PortalState.page = window.PortalState.pages[view] || 1;
       document.querySelectorAll(".nav-tab").forEach((t) => t.classList.toggle("active", t === tab));
       document.querySelectorAll(".view-panel").forEach((p) => {
         const active = p.dataset.view === view;
@@ -206,7 +292,7 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("filterType").value = "";
     document.getElementById("filterStatus").value = "";
     window.PortalState.filters = { startDate: "", endDate: "", search: "", type: "", status: "" };
-    window.PortalState.page = 1;
+    resetAllPages();
     window.PortalRender.renderAll();
   });
 
@@ -224,7 +310,7 @@ document.addEventListener("DOMContentLoaded", () => {
       f.search = document.getElementById("searchName").value.trim().toLowerCase();
       f.type = document.getElementById("filterType").value;
       f.status = document.getElementById("filterStatus").value;
-      window.PortalState.page = 1;
+      resetAllPages();
       window.PortalRender.renderAll();
     });
   });
@@ -232,7 +318,10 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("paginationBar").addEventListener("click", (e) => {
     const btn = e.target.closest("[data-page]");
     if (!btn) return;
-    window.PortalState.page = Number(btn.dataset.page);
+    const page = Number(btn.dataset.page);
+    const view = window.PortalState.activeView;
+    window.PortalState.page = page;
+    window.PortalState.pages[view] = page;
     window.PortalRender.renderAll();
   });
 
