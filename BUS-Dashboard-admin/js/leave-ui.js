@@ -27,7 +27,6 @@
   $("filterPanel").prepend(q);
   document.querySelector("#filterToolbar .filter-bar").insertAdjacentHTML("afterbegin",
     `<div class="q-tabs" role="group" aria-label="มุมมองรายการ"><button type="button" data-q="MY">รอฉันอนุมัติ<b>0</b></button><button type="button" data-q="">รายการทั้งหมด<b>0</b></button></div>`);
-  $("btnSync").insertAdjacentHTML("beforeend", " Sync ข้อมูล");
   const tabs = [...document.querySelectorAll(".q-tabs button")];
 
   const waiting = (x) => {
