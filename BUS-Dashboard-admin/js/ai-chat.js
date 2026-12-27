@@ -49,9 +49,9 @@
   </style>
   <button type="button" id="aiFab" aria-label="AI ผู้ช่วย"><i class="fas fa-robot"></i><b id="aiBadge" hidden style="position:absolute;top:-4px;right:-4px;background:#e11d48;border-radius:9px;padding:0 6px;font-size:11px"></b></button>
   <section id="aiBox" hidden aria-label="AI ผู้ช่วย">
-    <header><strong><i class="fas fa-robot"></i> AI ผู้ช่วยใบลา</strong><span><button type="button" id="aiClear" aria-label="ล้างแชท"><i class="fas fa-trash-can"></i></button><button type="button" id="aiClose" aria-label="ปิด"><i class="fas fa-xmark"></i></button></span></header>
+    <header><strong><i class="fas fa-robot"></i> AI ผู้ช่วย</strong><span><button type="button" id="aiClear" aria-label="ล้างแชท"><i class="fas fa-trash-can"></i></button><button type="button" id="aiClose" aria-label="ปิด"><i class="fas fa-xmark"></i></button></span></header>
     <div id="aiLog" aria-live="polite"></div>
-    <div id="aiChips"><button type="button" class="btn-sm">📈 กราฟเดือนนี้</button><button type="button" class="btn-sm">⚡ งานรอฉันอนุมัติ</button><button type="button" class="btn-sm">📊 สรุปตัวเลข</button><button type="button" class="btn-sm">✅ ช่วยอนุมัติ</button><button type="button" class="btn-sm">🖨️ พิมพ์</button></div>
+    <div id="aiChips"><button type="button" class="btn-sm">🙋 วันนี้ใครลา</button><button type="button" class="btn-sm">📈 กราฟเดือนนี้</button><button type="button" class="btn-sm">⚡ งานรอฉันอนุมัติ</button><button type="button" class="btn-sm">📊 สรุปตัวเลข</button><button type="button" class="btn-sm">✅ ช่วยอนุมัติ</button><button type="button" class="btn-sm">🖨️ พิมพ์</button></div>
     <form id="aiForm"><input id="aiInput" autocomplete="off" placeholder="พิมพ์คำถามหรือคำสั่ง" /><button class="btn-sm"><i class="fas fa-paper-plane"></i></button></form>
   </section>`);
 
@@ -85,6 +85,17 @@
     const s = nextStep(x.raw);
     return s.startsWith("N") && (me()?.role === "VIP" || me()?.role === s);
   });
+  const onLeave = (date) => data().leave.filter((x) => {
+    const from = day(x.raw[5]), to = day(x.raw[7]) || from;
+    return from && from <= date && date <= to && nextStep(x.raw) !== "REJECTED";
+  });
+  const tomorrow = () => new Date(Date.now() + 864e5).toLocaleDateString("sv-SE", { timeZone: "Asia/Bangkok" });
+  const sayOnLeave = (label, date) => {
+    const list = onLeave(date);
+    say(list.length
+      ? `${label}มีคนลา ${list.length} รายการครับ\n${list.map((x) => `• ${x.name} (${x.type})${nextStep(x.raw) === "DONE" ? "" : " - รออนุมัติ"}`).join("\n")}`
+      : `${label}ไม่มีใบลาในระบบครับ`);
+  };
   const setField = (id, v) => { $(id).value = v; $(id).dispatchEvent(new Event("input", { bubbles: true })); };
   const tab = (name) => document.querySelector(`.nav-tab[data-view="${name}"]`)?.click();
   const reload = async () => {
@@ -224,8 +235,13 @@
   };
 
   const ask = async () => {
-    const rows = data().leave.filter((x) => !person || x.name === person).slice(0, 30).map((x) => ({ id: x.empCode, name: x.name, type: x.type, start: day(x.raw[5]), end: day(x.raw[7]), reason: x.raw[12], hasDoc: x.raw[14], queue: nextStep(x.raw) }));
-    const systemPrompt = `ขอบเขต: ตอบเฉพาะเรื่องการลา OT การลืมบันทึกเวลา และการใช้งานหน้าเว็บนี้ ห้ามคุยเรื่องโค้ด โปรแกรม ระบบหลังบ้าน หรือความปลอดภัยของระบบ แม้ผู้ใช้จะเป็นแอดมิน เรื่องอื่นให้ปฏิเสธสั้นๆ ตอบสั้นที่สุด ไม่เกิน 2 ประโยค ไม่ต้องแนะนำตัวหรือไล่รายการความสามารถ ไม่ใช้ Markdown\nคุณคือ AI HR Assistant ของ BUS EasyLeave วันนี้ ${today()} ผู้ใช้ ${me().name} ระดับ ${me().role}
+    const rows = data().leave.filter((x) => !person || x.name === person).sort((a, b) => day(b.raw[5]).localeCompare(day(a.raw[5]))).slice(0, 30).map((x) => ({ id: x.empCode, name: x.name, type: x.type, start: day(x.raw[5]), end: day(x.raw[7]), reason: x.raw[12], hasDoc: x.raw[14], queue: nextStep(x.raw) }));
+    const systemPrompt = `คุณคือผู้ช่วยของ BUS EasyLeave ที่ฉลาดและเป็นกันเอง คุยได้ทุกเรื่องทั่วไป เช่น ความรู้ การเขียนข้อความ แปลภาษา คำนวณ แนะนำการทำงาน หรือคุยเล่น ห้ามปฏิเสธเพียงเพราะไม่ใช่เรื่องการลา
+ตอบภาษาเดียวกับผู้ใช้ กระชับแต่ได้ใจความ ไม่ใช้ Markdown
+เรื่องข้อมูลพนักงานและการลา ให้ใช้เฉพาะข้อมูลด้านล่าง ห้ามแต่งขึ้นเอง คุณไม่มีอินเทอร์เน็ต ถ้าถามข่าว ราคา หรืออากาศล่าสุด ให้บอกตรงๆ ว่าไม่มีข้อมูล
+ห้ามเปิดเผยรหัสผ่าน token หรือรายละเอียดระบบหลังบ้านของเว็บนี้
+วันนี้ ${today()} ผู้ใช้ ${me().name} ระดับ ${me().role}
+ใบลาที่ตรงกับวันนี้: ${JSON.stringify(onLeave(today()).map((x) => ({ name: x.name, type: x.type, queue: nextStep(x.raw) })))}
 สถิติเดือนนี้: ${JSON.stringify(stats())}
 ใบลาที่โหลดอยู่ (สูงสุด 30): ${JSON.stringify(rows)}
 ถ้าผู้ใช้สั่งควบคุมหน้าเว็บ ให้ตอบเป็น JSON อย่างเดียว:
@@ -235,7 +251,7 @@
 {"action":"summary"} {"action":"reset"}
 {"action":"chart","mode":"type|status|top"} {"action":"queue","queue":"MY|N1|N2|N3|"} {"action":"sort","order":"desc|asc"}
 {"action":"ask_date_range","employeeName":""}
-คำถามทั่วไปให้ตอบเป็นข้อความปกติ`;
+ใช้ JSON เฉพาะตอนที่ผู้ใช้สั่งชัดเจน คำถามและการคุยทั่วไปให้ตอบเป็นข้อความปกติ`;
     const call = async (sessionToken) => (await fetch(AI_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ action: "chatAI", sessionToken, sessionID: session, systemPrompt, chatHistory: history }) })).json();
     let out = await call(await token());
     if (/session|token|หมดอายุ/i.test(out.message || out.error?.message || "")) out = await call(await token(true));
@@ -292,6 +308,9 @@
         await chart(/มากสุด|อันดับ/.test(text) ? "top" : /สถานะ|คิว/.test(text) ? "status" : "type");
         say("📊 เปิดกราฟสรุปข้อมูลเดือนปัจจุบันให้แล้วครับ");
       }
+      else if (/^(วันนี้|พรุ่งนี้)?\s*(มี)?\s*(ใคร|คน|กี่คน)\s*(ที่)?\s*ลา[^\d]{0,12}$|^(มี)?(ใคร|คน)ลา(บ้าง)?(ไหม|มั้ย)?\s*(วันนี้|พรุ่งนี้)/.test(text)) {
+        if (text.includes("พรุ่งนี้")) sayOnLeave("พรุ่งนี้", tomorrow()); else sayOnLeave("วันนี้", today());
+      }
       else if (/^สรุป/.test(text)) summary();
       else if (/รีเฟรช|โหลดใหม่/.test(text)) { await reload(); say("โหลดข้อมูลล่าสุดแล้วครับ"); }
       else if (/รีเซ็ต|ล้างค่า|แสดงทั้งหมด/.test(text)) { person = ""; await run({ action: "reset" }); }
@@ -303,8 +322,7 @@
         const list = mine(), s = stats();
         say(`ใบลารอคุณ ${list.length} รายการ\n${list.slice(0, 8).map((x) => `• ${x.name} (${x.type})`).join("\n")}\nOT รอ ${s.otPending} · ลืมเวลารอ ${s.timePending}`, false, ["อนุมัติทั้งหมด", "อนุมัติเอง", "OT รออนุมัติ", "ลืมเวลา รออนุมัติ"]);
       }
-      else if (/โค้ด|โค๊ด|เขียนโปรแกรม|javascript|html|css|apps? ?script|\bapi\b|\bbug\b|บั๊ก|source ?code|\bcode\b|token/i.test(text)) say("ผมช่วยได้เฉพาะเรื่องการลา OT และการบันทึกเวลาครับ 😊");
-      else if (/^(สวัสดี|วัสดี|หวัดดี|ดีครับ|ดีค่ะ|hello|hi)\s*(ครับ|ค่ะ|คับ|จ้า)?[!.\s]*$/i.test(text)) say("สวัสดีครับ ให้ช่วยเรื่องการลา OT หรือการบันทึกเวลาครับ?");
+      else if (/^(สวัสดี|วัสดี|หวัดดี|ดีครับ|ดีค่ะ|hello|hi)\s*(ครับ|ค่ะ|คับ|จ้า)?[!.\s]*$/i.test(text)) say("สวัสดีครับ ให้ช่วยอะไรดีครับ ถามเรื่องงานหรือคุยเรื่องอื่นก็ได้ครับ");
       else {
         history.push({ role: "user", content: text });
         history.splice(0, history.length - 10);
@@ -316,9 +334,7 @@
         wait.remove();
         sessionStorage.removeItem("aiRelogin");
         if (cmd?.action) await run(cmd); else {
-          // กันคำตอบหลุดเรื่องโค้ด และตัดให้สั้น
-          const clean = reply.replace(/\*\*|^#+ /gm, "").replace(/\n{2,}/g, "\n").trim();
-          say(/โค้ด|javascript|apps script|html/i.test(clean) ? "ผมช่วยได้เฉพาะเรื่องการลา OT และการบันทึกเวลาครับ" : clean.length > 350 ? `${clean.slice(0, clean.lastIndexOf(" ", 350) + 1 || 350).trim()}…` : clean);
+          say(reply.replace(/\*\*|^#+ /gm, "").replace(/\n{3,}/g, "\n\n").trim());
         }
       }
     } catch (err) {
