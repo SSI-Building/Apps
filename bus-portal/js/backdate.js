@@ -1,5 +1,7 @@
 // จำกัดการยื่นคำขอย้อนหลัง (ลา / โอที / ลืมบันทึกเวลา) ไม่เกิน 3 วัน
 (() => {
+  const ENABLED = false; // เปิดใช้: เปลี่ยนเป็น true / ปิดใช้: false
+  if (!ENABLED) return;
   const MAX_BACK_DAYS = 3;
   const FIELDS = ['leaveStart', 'otDate', 'timeDate'];
   const MESSAGE = `ไม่สามารถยื่นคำขอย้อนหลังเกิน ${MAX_BACK_DAYS} วัน`;
