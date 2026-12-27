@@ -44,21 +44,10 @@
 
     <!-- แท็บ Admin -->
     <div id="adminLoginPane" class="card panel" hidden>
-      <form onsubmit="handleAdminPasswordLogin(event)">
-        <label>Username
-          <input id="adminUsername" type="text" placeholder="Username" required autocomplete="username">
-        </label>
-        <label>Password
-          <input id="adminPassword" type="password" placeholder="Password" required autocomplete="current-password">
-        </label>
-        <button class="primary" type="submit" id="btnAdminLogin">
-          <i class="fas fa-sign-in-alt"></i> Login
-        </button>
-      </form>
-      <div class="auth-divider"><span>หรือ</span></div>
       <button type="button" class="primary line-btn" id="btnLineAdmin" onclick="loginWithLine('admin')">
         <i class="fab fa-line"></i> Login with LINE (Admin)
       </button>
+      <p class="auth-hint">สำหรับแอดมิน เข้าสู่ระบบด้วยบัญชี LINE ที่ลงทะเบียนไว้</p>
     </div>
   </div>
 
@@ -202,8 +191,8 @@
     <form class="card" onsubmit="submitOtForm(event)">
       <label>วันที่ปฏิบัติงาน<input id="otDate" type="date" required></label>
       <div class="two">
-        <label>เวลาเริ่ม<input id="otStart" type="time" value="17:30" required></label>
-        <label>เวลาสิ้นสุด<input id="otEnd" type="time" value="20:30" required></label>
+        <label>เวลาเริ่ม<input id="otStart" type="time" value="17:00" required></label>
+        <label>เวลาสิ้นสุด<input id="otEnd" type="time" required></label>
       </div>
       <label>รายละเอียดงาน<textarea id="otReason" placeholder="ระบุงานที่จะดำเนินการ" required></textarea></label>
       <button class="primary" type="submit">ส่งคำขอโอที</button>
@@ -324,9 +313,9 @@
 
 <script src="js/font.js?v=2"></script>
 <script src="js/leave.js?v=2"></script>
-<script src="js/ot.js?v=2"></script>
+<script src="js/ot.js?v=3"></script>
 <script src="js/time.js?v=2"></script>
-<script src="js/app.js?v=2"></script>
+<script src="js/app.js?v=3"></script>
 <script>
 const $q = id => document.getElementById(id);
 const REQ = {
