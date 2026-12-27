@@ -22,8 +22,13 @@
     if (location.protocol === "file:") return gate("ล็อกอิน LINE ใช้ไม่ได้เมื่อเปิดจากไฟล์ในเครื่อง กรุณาเปิดผ่านลิงก์ https ของเว็บ");
     try {
       await liff.init({ liffId: LIFF_ID });
-      if (!liff.isLoggedIn()) return gate("เข้าสู่ระบบด้วย LINE เพื่อตรวจสอบสิทธิ์ผู้อนุมัติ", "login");
+      if (!liff.isLoggedIn()) {
+        // มาจาก bus-portal ให้ล็อกอินต่อเลย ไม่ต้องกดซ้ำ
+        if (new URLSearchParams(location.search).has("from")) return liff.login({ redirectUri: location.origin + location.pathname });
+        return gate("เข้าสู่ระบบด้วย LINE เพื่อตรวจสอบสิทธิ์ผู้อนุมัติ", "login");
+      }
       const profile = await liff.getProfile();
+      sessionStorage.setItem("lineUserId", profile.userId); // ให้หน้าลงทะเบียนแอดมินใช้
       const res = await fetch(`${API}?${new URLSearchParams({ action: "checkAdmin", lineUserId: profile.userId, empId: "", _t: Date.now() })}`);
       const data = await res.json();
       if (data.status !== "success") return gate(`บัญชี ${profile.displayName} ยังไม่มีสิทธิ์แอดมิน`, "switch");
