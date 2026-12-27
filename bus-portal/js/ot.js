@@ -197,3 +197,10 @@ function renderOt() {
     </div>`;
   }).join('') || '<div class="card empty">ยังไม่มีประวัติการขอทำโอที</div>';
 }
+
+// เวลาเริ่มโอที: วันเสาร์ 16:00 วันอื่น 17:00
+document.addEventListener('change', e => {
+  if (e.target.id !== 'otDate' || !e.target.value) return;
+  const isSaturday = new Date(`${e.target.value}T00:00`).getDay() === 6;
+  document.getElementById('otStart').value = isSaturday ? '16:00' : '17:00';
+});

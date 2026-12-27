@@ -138,6 +138,7 @@ function enterApp(user){
 
 // 1. ล็อคอินด้วย LINE LIFF (ใช้ร่วมกันทั้ง User และ Admin)
 async function loginWithLine(role) {
+  sessionStorage.setItem('loginRole', role); // จำไว้ เผื่อ LINE พาออกไปล็อกอินแล้วกลับมา
   showLoading(true, role === 'admin' ? 'กำลังตรวจสอบสิทธิ์ Admin...' : 'กำลังเชื่อมต่อ LINE...');
   try {
     const ok = await initLiffOnce();
@@ -194,8 +195,8 @@ async function loginWithLine(role) {
           role: 'admin'
         };
         sessionStorage.setItem("adminName", admin.name);
-        sessionStorage.setItem(SESSION_KEY, JSON.stringify(admin));
-        enterApp(admin);
+        sessionStorage.removeItem('loginRole');
+        location.replace('../BUS-Dashboard-admin/?from=portal');
       } else {
         switchAuthView('authRegAdminView');
         showToast('ไม่พบสิทธิ์ Admin กรุณาลงทะเบียน');
@@ -212,25 +213,6 @@ async function loginWithLine(role) {
     showLoading(false);
     if (typeof forceHideLoading === 'function') forceHideLoading();
   }
-}
-
-// 2. Admin ล็อคอินด้วย Username / Password
-function handleAdminPasswordLogin(e) {
-  e.preventDefault();
-  const username = val('adminUsername').trim();
-  const password = val('adminPassword').trim();
-  showLoading(true, 'กำลังตรวจสอบรหัสผ่าน...');
-
-  setTimeout(() => {
-    showLoading(false);
-    if (username === "adminbus" && password === "abc@12345") {
-      const admin = { empId: 'ADMIN', name: 'Admin BUS', position: 'ผู้ดูแลระบบ', dept: 'Admin', role: 'admin' };
-      sessionStorage.setItem(SESSION_KEY, JSON.stringify(admin));
-      enterApp(admin);
-    } else {
-      showToast('รหัสผ่านหรือชื่อผู้ใช้ไม่ถูกต้อง');
-    }
-  }, 400);
 }
 
 // 3. ลงทะเบียน User / Admin
@@ -316,10 +298,11 @@ async function checkAuthSession() {
       if (raw) saved = JSON.parse(raw);
     } catch (e) {}
 
-    if (saved && saved.role === 'admin' && !saved.lineUserId) {
-      enterApp(saved);
-      entered = true;
-      return;
+    // แอดมินไม่ใช้เซสชันในหน้านี้แล้ว (เข้าผ่าน LINE ไปหน้า Dashboard)
+    if (saved && saved.role === 'admin') {
+      sessionStorage.removeItem(SESSION_KEY);
+      saved = null;
+      sessionStorage.setItem('loginRole', 'admin');
     }
 
     const ok = await initLiffOnce();
@@ -330,7 +313,7 @@ async function checkAuthSession() {
         entered = true;
         return;
       }
-      await loginWithLine(saved?.role === 'admin' ? 'admin' : 'user');
+      await loginWithLine(sessionStorage.getItem('loginRole') === 'admin' ? 'admin' : 'user');
       entered = !$('mainApp')?.classList.contains('hidden');
       return;
     }
@@ -343,7 +326,9 @@ async function checkAuthSession() {
     if (!entered) {
       if ($('mainApp')) $('mainApp').classList.add('hidden');
       if ($('authScreen')) $('authScreen').classList.remove('hidden');
-      switchAuthView('authLoginView');
+      // ถ้ากำลังแสดงหน้าลงทะเบียนอยู่ ไม่ต้องสลับกลับ
+      const registering = ['authRegUserView', 'authRegAdminView'].some(id => $(id) && !$(id).hidden && !$(id).classList.contains('hidden'));
+      if (!registering) switchAuthView('authLoginView');
     }
     showLoading(false);
     if (typeof forceHideLoading === 'function') forceHideLoading();
