@@ -98,6 +98,9 @@ function calcLeaveMinutes(){
 }
 
 function calcLeaveDuration(){
+  // เลือกวันเริ่มแล้ว ตั้งวันสิ้นสุดให้เป็นวันเดียวกันก่อน
+  const from = val('leaveStart');
+  if (from && $('leaveEnd') && (!val('leaveEnd') || val('leaveEnd') < from)) $('leaveEnd').value = from;
   if ($('leaveDurationText')) {
     $('leaveDurationText').textContent = formatMinutes(calcLeaveMinutes());
   }
@@ -228,9 +231,6 @@ async function submitLeaveForm(e){
 
   if(!type) return showToast('กรุณาเลือกประเภทการลา');
   if(mins <= 0) return showToast('กรุณาตรวจสอบวันที่และเวลาให้ถูกต้อง');
-  if(mins > 480) {
-    return Swal.fire('เกินกำหนด', 'ไม่อนุญาตให้ลาเกิน 1 วันต่อครั้ง กรุณากรอกแยกทีละวันครับ', 'warning');
-  }
   if(!reason) return showToast('กรุณาระบุเหตุผลในการลา');
   if(!sigDirty) return showToast('กรุณาเซ็นชื่อในช่องลายมือชื่อก่อนส่ง');
 
@@ -289,7 +289,8 @@ async function submitLeaveForm(e){
     endDate: eDate,
     endTime: eTime,
     leaveMinutes: mins,
-    signatureData: sigData
+    signatureData: sigData,
+    sl1RemainMinutes: Math.max(0, SL1_MAX_MINUTES - getUsedSL1Minutes())
   };
 
   const docHtml = hasDoc === 'มี'
@@ -304,6 +305,8 @@ async function submitLeaveForm(e){
         <b>ประเภท:</b> ${leaveTypeName(finalLeaveType)}<br>
         <b>วันที่:</b> ${formatDate(sDate)} (${sTime}) - ${formatDate(eDate)} (${eTime})<br>
         <b>รวมเวลา:</b> ${formatMinutes(mins)}<br>
+        ${sDate !== eDate ? '<b>ระบบจะบันทึกแยกเป็นรายการละ 1 วัน</b> (ไม่นับวันอาทิตย์)<br>' : ''}
+        ${finalLeaveType === 'SL1' && mins > leaveData.sl1RemainMinutes ? '<b>วันที่เกินโควตา SL1 จะบันทึกเป็น SL2</b><br>' : ''}
         <b>เหตุผล:</b> ${escapeHtml(reason)}<br>
         ${slNoticeHtml}
         <b>เอกสารประกอบ:</b> ${hasDoc}${docHtml}

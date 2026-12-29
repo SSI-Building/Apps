@@ -464,10 +464,6 @@ async function submitLeaveRequestToGAS(leaveData) {
     Swal.fire('เวลาไม่ถูกต้อง', 'กรุณาตรวจสอบวันที่และเวลาลาอีกครั้ง', 'warning');
     return false;
   }
-  if (leaveMinutes > 480) {
-    Swal.fire('เกินกำหนด', 'ไม่อนุญาตให้ลาเกิน 1 วันต่อครั้ง กรุณากรอกแยกทีละวันครับ', 'warning');
-    return false;
-  }
 
   let set1 = JSON.parse(localStorage.getItem("leaveSet1")) || [MOCK_USER.empId, MOCK_USER.name, MOCK_USER.position, 0, 0, 0];
   let set2 = JSON.parse(localStorage.getItem("leaveSet2")) || [MOCK_USER.empId, MOCK_USER.name, MOCK_USER.position, 0, 0, 0];
