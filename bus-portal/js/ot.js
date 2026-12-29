@@ -207,9 +207,10 @@ function renderOt() {
   }).join('') || '<div class="card empty">ยังไม่มีประวัติการขอทำโอที</div>';
 }
 
-// เวลาเริ่มโอที: วันเสาร์ 16:00 วันอื่น 17:00
+// เวลาเริ่มโอที: อาทิตย์ 08:00 / เสาร์ 16:00 / จันทร์-ศุกร์ 17:00
 document.addEventListener('change', e => {
   if (e.target.id !== 'otDate' || !e.target.value) return;
-  const isSaturday = new Date(`${e.target.value}T00:00`).getDay() === 6;
-  document.getElementById('otStart').value = isSaturday ? '16:00' : '17:00';
+  const day = new Date(`${e.target.value}T00:00`).getDay();
+  document.getElementById('otStart').value = day === 0 ? '08:00' : day === 6 ? '16:00' : '17:00';
+  document.getElementById('otEnd').value = ''; // ให้พนักงานกรอกเวลาสิ้นสุดเอง
 });
