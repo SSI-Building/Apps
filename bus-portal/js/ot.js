@@ -23,14 +23,23 @@ function showOtTab(id) {
   }
 }
 
-function calcOtMinutes(startStr, endStr) {
+// นาทีโอทีตามวันที่
+// อาทิตย์: นับเวลาจริง หักพักเที่ยง 12:00-13:00
+// จันทร์-ศุกร์: นับเฉพาะหลัง 17:00 / เสาร์: นับเฉพาะหลัง 16:00
+function calcOtMinutes(startStr, endStr, dateStr) {
   if (!startStr || !endStr) return 0;
   const [sh, sm] = String(startStr).split(':').map(Number);
   const [eh, em] = String(endStr).split(':').map(Number);
   if ([sh, sm, eh, em].some(Number.isNaN)) return 0;
-  let diff = (eh * 60 + em) - (sh * 60 + sm);
-  if (diff < 0) diff += 24 * 60;
-  return diff;
+  const start = sh * 60 + sm;
+  let end = eh * 60 + em;
+  if (end < start) end += 24 * 60; // ข้ามเที่ยงคืน
+  const overlap = (from, to) => Math.max(0, Math.min(end, to) - Math.max(start, from));
+
+  const day = new Date(`${String(dateStr).slice(0, 10)}T00:00`).getDay();
+  if (day === 0) return end - start - overlap(12 * 60, 13 * 60) - overlap(36 * 60, 37 * 60);
+  const workEnd = (day === 6 ? 16 : 17) * 60;
+  return Math.max(0, end - Math.max(start, workEnd));
 }
 
 function otStatusInfo(s) {
@@ -100,7 +109,7 @@ async function fetchOtHistory() {
         date: item.date || '',
         start: item.start || '',
         end: item.end || '',
-        totalMinutes: Number(item.totalMinutes) || calcOtMinutes(item.start, item.end),
+        totalMinutes: Number(item.totalMinutes) || calcOtMinutes(item.start, item.end, item.date),
         reason: item.reason || '-',
         status: String(item.status || 'pending').trim().toLowerCase(),
         approverName: item.approverName || '',
@@ -132,10 +141,10 @@ async function submitOtForm(e) {
   const start = val('otStart');
   const end = val('otEnd');
   const reason = (val('otReason') || '').trim();
-  const mins = calcOtMinutes(start, end);
+  const mins = calcOtMinutes(start, end, date);
 
   if (!date || !start || !end) return showToast('กรุณากรอกวันที่และเวลาโอทีให้ครบ');
-  if (mins <= 0) return showToast('ช่วงเวลาโอทีไม่ถูกต้อง');
+  if (mins <= 0) return showToast('ไม่มีชั่วโมงโอที: จ.-ศ. นับหลัง 17:00 และเสาร์นับหลัง 16:00');
   if (!reason) return showToast('กรุณาระบุเหตุผลในการขอทำโอที');
 
   const u = getCurrentOtUser();
@@ -185,7 +194,7 @@ function renderOt() {
 
   listEl.innerHTML = otHistoryRows.map(r => {
     const [stText, stCls] = otStatusInfo(r.status);
-    const mins = Number(r.totalMinutes) || calcOtMinutes(r.start, r.end);
+    const mins = Number(r.totalMinutes) || calcOtMinutes(r.start, r.end, r.date);
     return `<div class="card item ot">
       <div class="top">
         <span class="ico">${ICONS.ot}</span>
