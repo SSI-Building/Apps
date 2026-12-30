@@ -46,6 +46,19 @@ const leaveQuota = {
 // โควตาลาป่วยได้เงิน (SL1): 10 วัน = 4,800 นาที
 const SL1_MAX_MINUTES = 10 * 480;
 
+// ลากิจแบบแนบเอกสาร (BL1): 3 วันต่อปี จากสิทธิ์ลากิจ 6 วัน ส่วนที่เกินเป็น BL2
+const BL1_MAX_MINUTES = 3 * 480;
+
+// นับ BL1 ของปีที่ลา รวมรายการรออนุมัติด้วย จะได้ยื่นซ้อนจนเกินไม่ได้
+function getUsedBL1Minutes(year) {
+  return (Array.isArray(leaveHistoryRows) ? leaveHistoryRows : []).reduce((sum, row) => {
+    const type = String(row[4] || '').trim().toUpperCase();
+    const status = String(row[10] || '').trim().toLowerCase();
+    const counted = type === 'BL1' && !status.startsWith('reject') && new Date(row[5]).getFullYear() === year;
+    return counted ? sum + (Number(row[9]) || 0) : sum;
+  }, 0);
+}
+
 // บังคับเปิด-ปิดหน้าโหลดโดยตรง ไม่ต้องรอพึ่ง js/app.js
 function forceShowLoading(msg = "กำลังดำเนินการ...") {
   const el = document.getElementById('loading-screen');
@@ -266,6 +279,28 @@ async function submitLeaveForm(e){
     }
   }
 
+  let bl1Remain = 0;
+  if (type === 'BL' && hasDoc === 'มี') {
+    if (!isHistoryLoaded) {
+      forceShowLoading("กำลังตรวจสอบสิทธิ์ลากิจ BL1...");
+      await fetchLeaveHistory();
+      forceHideLoading();
+    }
+    if (!isHistoryLoaded) return showToast('ตรวจสอบสิทธิ์ BL1 ไม่สำเร็จ กรุณาลองใหม่');
+
+    bl1Remain = Math.max(0, BL1_MAX_MINUTES - getUsedBL1Minutes(new Date(sDate).getFullYear()));
+    // เหลือไม่พอแม้แต่วันแรก ให้เป็น BL2 ทั้งรายการ
+    const firstDay = Math.min(mins, calculateLeaveMinutes(sDate, sTime, sDate, sDate === eDate ? eTime : '17:00'));
+    finalLeaveType = bl1Remain >= firstDay && bl1Remain > 0 ? 'BL1' : 'BL2';
+    if (mins > bl1Remain) {
+      slNoticeHtml = `
+        <div style="margin-top:8px;padding:8px 10px;border-radius:8px;background:#fff3cd;color:#856404;font-size:13px;">
+          <b>แจ้งเตือน:</b> สิทธิ์ BL1 เหลือ ${bl1Remain ? formatMinutes(bl1Remain) : '0 วัน'} (จาก 3 วัน)<br>
+          ${finalLeaveType === 'BL1' ? 'วันที่เกินสิทธิ์จะบันทึกเป็น <b>BL2</b>' : 'ใบลานี้จะบันทึกเป็น <b>BL2</b>'}
+        </div>`;
+    }
+  }
+
   if (finalLeaveType === 'SL1' && hasDoc !== 'มี') {
     return Swal.fire({
       icon: 'warning',
@@ -290,7 +325,7 @@ async function submitLeaveForm(e){
     endTime: eTime,
     leaveMinutes: mins,
     signatureData: sigData,
-    sl1RemainMinutes: Math.max(0, SL1_MAX_MINUTES - getUsedSL1Minutes())
+    sl1RemainMinutes: finalLeaveType === 'BL1' ? bl1Remain : Math.max(0, SL1_MAX_MINUTES - getUsedSL1Minutes())
   };
 
   const docHtml = hasDoc === 'มี'
@@ -433,6 +468,8 @@ function leaveTypeName(t){
   if (raw === 'SL2') return 'ลาป่วยไม่ได้เงิน (SL2)';
   if (raw.startsWith('AL')) return 'ลาพักร้อน (AL)';
   if (raw.startsWith('SL')) return 'ลาป่วย (SL)';
+  if (raw === 'BL1') return 'ลากิจ มีเอกสาร (BL1)';
+  if (raw === 'BL2') return 'ลากิจ (BL2)';
   if (raw.startsWith('BL')) return 'ลากิจ (BL)';
   return raw;
 }
