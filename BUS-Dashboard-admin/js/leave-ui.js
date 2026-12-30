@@ -35,6 +35,8 @@
   #aiBox header button, #aiForm button, #aiFab { display:inline-flex; align-items:center; justify-content:center; padding:0; min-height:0; line-height:1; }
   .done-cell { display:inline-flex; align-items:center; justify-content:center; gap:8px; white-space:nowrap; }
   #filterToolbar #btnResetFilter { color:#d6294a; }
+  #filterToolbar #btnResetFilter, #filterToolbar #btnLoadData { white-space:nowrap; flex-shrink:0; }
+  #showAll { display:block; margin:12px auto 0; padding:8px 18px; border:1px solid #3498db; border-radius:999px; background:#fff; color:#3498db; font:inherit; font-weight:600; cursor:pointer; }
   </style>`);
 
   // ตัวเลือกคิวละเอียด (N1-N3) ย้ายไปอยู่ในปุ่ม "ตัวกรอง"
@@ -43,8 +45,10 @@
     `<div class="q-tabs" role="group" aria-label="มุมมองรายการ"><button type="button" data-q="MY">รอฉันอนุมัติ<b>0</b></button><button type="button" data-q="">รายการทั้งหมด<b>0</b></button></div>`);
   // ปุ่มล้างตัวกรอง อยู่ในแผงตัวกรอง ข้างปุ่มโหลดข้อมูล
   const reset = $("btnResetFilter");
-  reset.innerHTML = '<i class="fas fa-filter-circle-xmark"></i> ล้างตัวกรอง';
-  $("btnLoadData").innerHTML = '<i class="fas fa-rotate"></i> โหลดข้อมูล';
+  reset.innerHTML = '<i class="fas fa-filter-circle-xmark"></i> Reset';
+  reset.title = "ล้างตัวกรอง";
+  $("btnLoadData").innerHTML = '<i class="fas fa-rotate"></i> Reload';
+  $("btnLoadData").title = "โหลดข้อมูล";
   // มือถือ: ย้ายปุ่มแชทขึ้นไปบนหัวเว็บ จะได้ไม่บังรายการ
   const fab = $("aiFab"), phone = matchMedia("(max-width:760px)");
   const dock = () => {
@@ -74,7 +78,16 @@
     const step = !n[0] ? "N1" : !n[1] ? "N2" : "N3", role = window.PortalAuth.user?.role;
     return role === "VIP" || role === step;
   };
+  // เลขบนแท็บเมนู นับเฉพาะรายการที่รอผู้ล็อกอินอนุมัติ (ลืมเวลา = N1, OT = N2)
+  window.PortalRender.updateCounts = () => {
+    const d = window.PortalState.data, role = window.PortalAuth.user?.role;
+    const pending = (list, level) => (role === level ? list.filter((x) => x.status === "pending").length : 0);
+    $("count-leave").textContent = d.leave.filter(waiting).length;
+    $("count-ot").textContent = pending(d.ot, "N2");
+    $("count-time").textContent = pending(d.time, "N1");
+  };
   const sync = () => {
+    window.PortalRender.updateCounts();
     const all = window.PortalState.data.leave, mine = all.filter(waiting).length;
     tabs.forEach((b) => {
       b.setAttribute("aria-pressed", String(b.dataset.q === q.value));
@@ -83,11 +96,12 @@
       badge.classList.toggle("has", n > 0);
     });
     const empty = $("tbody-leave").querySelector("td[colspan]");
-    if (q.value === "MY" && all.length && empty?.textContent === "ไม่พบรายการ") empty.textContent = "ไม่มีรายการรอคุณอนุมัติในตัวกรองนี้";
+    if (q.value === "MY" && all.length && empty?.textContent === "ไม่พบรายการ") empty.innerHTML = 'ไม่มีรายการรอคุณอนุมัติในตัวกรองนี้<button type="button" id="showAll">ดูรายการทั้งหมด</button>';
   };
   const pick = (value) => { q.value = value; q.dispatchEvent(new Event("input", { bubbles: true })); sync(); };
   tabs.forEach((b) => b.addEventListener("click", () => pick(b.dataset.q)));
   q.addEventListener("input", sync);
+  $("tbody-leave").addEventListener("click", (e) => { if (e.target.closest("#showAll")) pick(""); });
   new MutationObserver(sync).observe($("tbody-leave"), { childList: true });
   window.PortalAuth.ready.then(() => pick("MY"));
 })();
