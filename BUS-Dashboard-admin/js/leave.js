@@ -35,7 +35,12 @@
   };
 
   const showDate = (v) => (v && !isNaN(new Date(v)) ? new Date(v).toLocaleDateString("en-GB") : v || "-");
-  const typeName = (t) => ({ AL: "ลาพักร้อน (AL)", SL: "ลาป่วย (SL)", BL: "ลากิจ (BL)" }[String(t).slice(0, 2)] || t);
+  // แสดงรหัสเต็มตามที่บันทึกในชีต เช่น SL1, SL2, BL1, BL2
+  const typeName = (t) => {
+    const code = String(t).trim().toUpperCase();
+    const name = { AL: "ลาพักร้อน", SL: "ลาป่วย", BL: "ลากิจ" }[code.slice(0, 2)];
+    return name ? `${name} (${code})` : t;
+  };
   const duration = (m) => {
     m = Number(m) || 0;
     return [[Math.floor(m / 480), "วัน"], [Math.floor((m % 480) / 60), "ชม."], [m % 60, "นาที"]].filter(([v]) => v).map((x) => x.join(" ")).join(" ") || "-";
