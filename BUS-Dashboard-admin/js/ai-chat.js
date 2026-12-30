@@ -129,23 +129,42 @@
 
   const paid = (x) => /^AL|^SL1|^BL1/.test(x.type) || x.raw[14] === "มี";
   const KIND = { "อนุมัติลากิจ": (x) => x.type.startsWith("BL"), "อนุมัติพักร้อน": (x) => x.type.startsWith("AL"), "อนุมัติป่วยรับเงิน": (x) => x.type.startsWith("SL") && x.raw[14] === "มี", "อนุมัติป่วยไม่รับเงิน": (x) => x.type.startsWith("SL") && x.raw[14] !== "มี" };
+  let approving = false;
   const approveAll = async (keep = () => true) => {
+    if (approving) return say("กำลังอนุมัติอยู่ รอให้เสร็จก่อนนะครับ");
     const list = mine().filter((x) => x.id && keep(x));
     if (!list.length) return say("ไม่มีใบลาที่รอคิวของคุณครับ");
     const ok = await Swal.fire({ icon: "warning", title: `อนุมัติใบลา ${list.length} รายการ?`, text: list.slice(0, 8).map((x) => x.name).join(", ") + (list.length > 8 ? " ..." : ""), showCancelButton: true, confirmButtonText: "อนุมัติทั้งหมด", cancelButtonText: "ยกเลิก" });
     if (!ok.isConfirmed) return say("ยกเลิกแล้วครับ");
-    const u = me(), vip = u.role === "VIP";
+    if (approving) return;
+    approving = true;
+    const u = me(), vip = u.role === "VIP", total = list.length, failed = [];
     let done = 0;
-    for (const x of list) {
-      try {
-        const q = new URLSearchParams({ action: "multiStepApprove", uuid: x.id, step: vip ? "N3" : nextStep(x.raw), status: "Approved", adminName: u.name, adminRole: u.role, vipApproveAll: vip, comment: "เห็นสมควร", _t: Date.now() });
-        if ((await (await fetch(`${LEAVE_API}?${q}`)).json()).status === "success") done++;
-      } catch (err) { console.error(err); }
+    const progress = say("");
+    const show = (title, now = "") => {
+      const left = total - done - failed.length;
+      progress.textContent = `${title}\n✅ เสร็จแล้ว ${done}/${total} รายการ\n⏳ เหลืออีก ${left} รายการ${failed.length ? `\n❌ ไม่สำเร็จ ${failed.length} รายการ` : ""}${now}`;
+      $("aiLog").scrollTop = $("aiLog").scrollHeight;
+    };
+    try {
+      for (const x of list) {
+        show("กำลังอนุมัติ... อย่าเพิ่งปิดหน้านี้", `\nตอนนี้: ${x.name} (${x.type})`);
+        try {
+          const q = new URLSearchParams({ action: "multiStepApprove", uuid: x.id, step: vip ? "N3" : nextStep(x.raw), status: "Approved", adminName: u.name, adminRole: u.role, vipApproveAll: vip, comment: "เห็นสมควร", _t: Date.now() });
+          if ((await (await fetch(`${LEAVE_API}?${q}`)).json()).status !== "success") throw new Error("บันทึกไม่สำเร็จ");
+          done++;
+        } catch (err) {
+          console.error(err);
+          failed.push(`${x.name} (${x.type})`);
+        }
+      }
+      show(failed.length ? "ทำครบแล้ว แต่มีบางรายการไม่สำเร็จ" : "อนุมัติเสร็จครบแล้วครับ", failed.map((n) => `\n• ${n}`).join(""));
+      await reload();
+      say(`ตอนนี้เหลือใบลารอคุณ ${mine().length} รายการ`);
+    } finally {
+      approving = false;
     }
-    say(`อนุมัติสำเร็จ ${done}/${list.length} รายการ`);
-    await reload();
   };
-
   const PRINT = { "อนุมัติแล้ว": (x) => x.status === "approved", "รออนุมัติทั้งหมด": (x) => x.status === "pending", "รออนุมัติรับค่าจ้าง": (x) => x.status === "pending" && paid(x), "รออนุมัติไม่รับค่าจ้าง": (x) => x.status === "pending" && !paid(x) };
   const print = async (group, page) => {
     let list = data().leave.filter(PRINT[group]);
