@@ -46,7 +46,7 @@
   <div class="portal-shell">
     <!-- Top Bar -->
     <header class="topbar">
-      <div class="brand-area">
+      <div class="brand-area" id="brandReload" role="button" tabindex="0" title="รีเฟรชหน้า" style="cursor:pointer">
         <div class="brand-badge"><i class="fas fa-calendar-check"></i></div>
         <div>
           <span class="brand-name">BUS EasyLeave</span>
@@ -374,6 +374,7 @@
   <script src="js/logo.js"></script>
   <script src="js/request-print.js"></script>
   <script src="js/requests.js"></script>
+  <script src="js/ot-calendar.js"></script>
   <script src="js/summary.js"></script>
   <script src="js/employees.js"></script>
   <script src="js/pager.js"></script>
@@ -411,6 +412,16 @@
         count();
       });
       document.querySelector(".main-nav-tabs").addEventListener("click", () => setTimeout(count));
+    })();
+  </script>
+  <script>
+    // กดโลโก้หรือชื่อระบบ = รีเฟรชหน้า (เหมือนกด F5)
+    (() => {
+      const brand = document.getElementById("brandReload");
+      brand.addEventListener("click", () => location.reload());
+      brand.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); location.reload(); }
+      });
     })();
   </script>
 </body>
