@@ -39,6 +39,8 @@
   /* กันหน้าจอยุบตอนมีหน้าต่าง SweetAlert */
   @media screen and (min-width:761px) { body.swal2-height-auto { height:100vh !important; height:100dvh !important; } }
   .cal-list { list-style:none; margin:0; padding:0; text-align:left; font-size:.9rem; }
+  .cal-who { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+  .cal-who .status-pill { flex-shrink:0; margin-left:auto; }
   .cal-list li { padding:8px 0; border-bottom:1px solid #eee; }
   </style>`);
 
@@ -92,7 +94,7 @@
     const people = new Set(list.map((r) => r.empCode)).size;
     box.insertAdjacentHTML("beforeend", `<div class="cal-pop" role="region" aria-label="รายชื่อ OT">
       <header><strong>OT ${selected.split("-").reverse().join("/")} (${people} คน)</strong><button type="button" data-close-day aria-label="ปิด">×</button></header>
-      <ul class="cal-list">${list.map((r) => `<li><strong>${esc(r.name)}</strong> (${esc(r.empCode)}) ${statusBadge(r.status)}<br>${esc(r.start || "-")} - ${esc(r.end || "-")} · ${esc(r.hours)} ชม.<br>${esc(r.reason || "-")}</li>`).join("")}</ul></div>`);
+      <ul class="cal-list">${list.map((r) => `<li><div class="cal-who"><strong>${esc(r.name)}</strong>${statusBadge(r.status)}</div>${esc(r.start || "-")} - ${esc(r.end || "-")} · ${esc(r.hours)} ชม.<br>${esc(r.reason || "-")}</li>`).join("")}</ul></div>`);
     const pop = box.querySelector(".cal-pop");
     if (innerWidth > 760) {
       const left = cell.offsetLeft + cell.offsetWidth / 2 - pop.offsetWidth / 2;
