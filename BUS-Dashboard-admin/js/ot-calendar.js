@@ -10,7 +10,7 @@
     const d = new Date(s);
     return s && !isNaN(d) ? d.toLocaleDateString("sv-SE", { timeZone: "Asia/Bangkok" }) : "";
   };
-  let month = todayStr().slice(0, 7), on = false, byDay = new Map();
+  let month = todayStr().slice(0, 7), on = false, byDay = new Map(), selected = "";
 
   document.head.insertAdjacentHTML("beforeend", `<style>
   .portal-shell:not(:has(#view-ot.active)) #btnOtCal { display:none !important; }
@@ -30,6 +30,14 @@
   .cal-day:disabled { opacity:.75; }
   .cal-count { padding:2px 8px; border-radius:99px; background:#4350e6; color:#fff; font-size:.8rem; font-weight:600; white-space:nowrap; }
   @media (max-width:760px) { #view-ot #otCal { padding:8px; } .cal-day { min-height:52px; } .cal-count small { display:none; } }
+  #view-ot #otCal { position:relative; }
+  .cal-day.picked { outline:3px solid #4350e6; outline-offset:-1px; }
+  .cal-pop { position:absolute; z-index:5; width:320px; max-height:320px; overflow:auto; box-sizing:border-box; padding:0 14px 8px; background:#fff; border:1px solid #c7cdf8; border-radius:14px; box-shadow:0 14px 34px rgba(30,40,90,.22); }
+  .cal-pop header { position:sticky; top:0; display:flex; align-items:center; justify-content:space-between; gap:8px; padding:10px 0; background:#fff; border-bottom:2px solid #eef1ff; color:#2c3e50; }
+  .cal-pop header button { border:0; background:#eef1ff; border-radius:8px; width:32px; height:32px; cursor:pointer; font-size:1.1rem; }
+  @media (max-width:760px) { .cal-pop { position:static; width:100%; max-height:none; margin-top:10px; scroll-margin-bottom:96px; } }
+  /* กันหน้าจอยุบตอนมีหน้าต่าง SweetAlert */
+  @media screen and (min-width:761px) { body.swal2-height-auto { height:100vh !important; height:100dvh !important; } }
   .cal-list { list-style:none; margin:0; padding:0; text-align:left; font-size:.9rem; }
   .cal-list li { padding:8px 0; border-bottom:1px solid #eee; }
   </style>`);
@@ -71,6 +79,27 @@
       <button type="button" data-move="0">เดือนนี้</button>
       <button type="button" data-move="1" aria-label="เดือนถัดไป">›</button></div>
       <div class="cal-grid">${["อา", "จ", "อ", "พ", "พฤ", "ศ", "ส"].map((n) => `<b>${n}</b>`).join("")}${cells}</div>`;
+    showDay();
+  };
+
+  // รายชื่อของวันที่เลือก: คอมแสดงใต้ช่องวัน / มือถือแสดงใต้ปฏิทิน
+  const showDay = (scroll) => {
+    box.querySelector(".cal-pop")?.remove();
+    box.querySelectorAll(".picked").forEach((c) => c.classList.remove("picked"));
+    const list = byDay.get(selected), cell = box.querySelector(`[data-day="${selected}"]`);
+    if (!list || !cell) return;
+    cell.classList.add("picked");
+    const people = new Set(list.map((r) => r.empCode)).size;
+    box.insertAdjacentHTML("beforeend", `<div class="cal-pop" role="region" aria-label="รายชื่อ OT">
+      <header><strong>OT ${selected.split("-").reverse().join("/")} (${people} คน)</strong><button type="button" data-close-day aria-label="ปิด">×</button></header>
+      <ul class="cal-list">${list.map((r) => `<li><strong>${esc(r.name)}</strong> (${esc(r.empCode)}) ${statusBadge(r.status)}<br>${esc(r.start || "-")} - ${esc(r.end || "-")} · ${esc(r.hours)} ชม.<br>${esc(r.reason || "-")}</li>`).join("")}</ul></div>`);
+    const pop = box.querySelector(".cal-pop");
+    if (innerWidth > 760) {
+      const left = cell.offsetLeft + cell.offsetWidth / 2 - pop.offsetWidth / 2;
+      pop.style.left = `${Math.max(8, Math.min(left, box.clientWidth - pop.offsetWidth - 8))}px`;
+      pop.style.top = `${cell.offsetTop + cell.offsetHeight + 6}px`;
+    }
+    if (scroll) pop.scrollIntoView({ block: "nearest", behavior: "smooth" });
   };
 
   button.addEventListener("click", () => {
@@ -87,18 +116,18 @@
       const step = Number(move.dataset.move);
       const [y, m] = month.split("-").map(Number);
       month = step ? new Date(y, m - 1 + step, 15).toLocaleDateString("sv-SE").slice(0, 7) : todayStr().slice(0, 7);
+      selected = "";
       return draw();
     }
+    if (e.target.closest("[data-close-day]")) { selected = ""; return showDay(); }
     const day = e.target.closest("[data-day]");
-    const list = day && byDay.get(day.dataset.day);
-    if (!list) return;
-    const date = day.dataset.day.split("-").reverse().join("/");
-    Swal.fire({
-      title: `OT วันที่ ${date} (${new Set(list.map((r) => r.empCode)).size} คน)`,
-      html: `<ul class="cal-list">${list.map((r) => `<li><strong>${esc(r.name)}</strong> (${esc(r.empCode)}) ${statusBadge(r.status)}<br>${esc(r.start || "-")} - ${esc(r.end || "-")} · ${esc(r.hours)} ชม.<br>${esc(r.reason || "-")}</li>`).join("")}</ul>`,
-      confirmButtonText: "ปิด"
-    });
+    if (!day) return;
+    selected = selected === day.dataset.day ? "" : day.dataset.day;
+    showDay(true);
   });
+
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && selected) { selected = ""; showDay(); } });
+  addEventListener("resize", () => { if (on && selected) showDay(); });
 
   // วาดใหม่เมื่อข้อมูลหรือตัวกรองเปลี่ยน (ตาราง OT ถูกวาดใหม่)
   new MutationObserver(draw).observe($("tbody-ot"), { childList: true });
