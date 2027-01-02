@@ -73,6 +73,7 @@
   const tabs = [...document.querySelectorAll(".q-tabs button")];
 
   const waiting = (x) => {
+    if (x.archived) return false;
     const r = x.raw, s = String(r[10] || "").toLowerCase(), n = [25, 26, 27].map((i) => String(r[i] || ""));
     if (s === "rejected" || s === "approved" || n.some((v) => v.includes("Rejected")) || n.every(Boolean)) return false;
     const step = !n[0] ? "N1" : !n[1] ? "N2" : "N3", role = window.PortalAuth.user?.role;

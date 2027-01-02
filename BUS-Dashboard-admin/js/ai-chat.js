@@ -82,6 +82,7 @@
     return !n[0] ? "N1" : !n[1] ? "N2" : "N3";
   };
   const mine = () => data().leave.filter((x) => {
+    if (x.archived) return false;
     const s = nextStep(x.raw);
     return s.startsWith("N") && (me()?.role === "VIP" || me()?.role === s);
   });

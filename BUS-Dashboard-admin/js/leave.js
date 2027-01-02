@@ -58,14 +58,20 @@
     return res.json();
   };
 
+  let archive = ""; // "" = ปีปัจจุบัน (History) หรือชื่อชีต OldHistory-ปี
   const load = async () => {
+    const source = archive;
     const today = new Date(), from = new Date();
     from.setDate(today.getDate() - 40);
     setLoading(true);
     try {
-      const out = await getJson({ action: "read", startDate: $("startDate").value || from.toLocaleDateString("sv-SE"), endDate: $("endDate").value || today.toLocaleDateString("sv-SE") });
+      // ข้อมูลย้อนหลังแสดงทั้งปี เว้นแต่เลือกช่วงวันที่เอง
+      const range = source ? { sheet: source, startDate: $("startDate").value, endDate: $("endDate").value }
+        : { startDate: $("startDate").value || from.toLocaleDateString("sv-SE"), endDate: $("endDate").value || today.toLocaleDateString("sv-SE") };
+      const out = await getJson({ action: "read", ...range });
       if (out.status !== "success" || !Array.isArray(out.data)) throw new Error(out.message || "รูปแบบข้อมูลไม่ตรง");
-      state.data.leave = out.data.map((r) => ({ raw: r, id: String(r[19] || ""), empCode: String(r[0] || ""), name: String(r[1] || ""), type: String(r[4] || ""), date: r[5], created: r[11], status: String(r[10] || "pending").toLowerCase() }));
+      if (source !== archive) return; // เปลี่ยนปีระหว่างโหลด ทิ้งผลเก่า
+      state.data.leave = out.data.map((r, i) => ({ raw: r, archived: !!source, id: String(r[19] || (source ? `old-${i}` : "")), empCode: String(r[0] || ""), name: String(r[1] || ""), type: String(r[4] || ""), date: r[5], created: r[11], status: String(r[10] || "pending").toLowerCase() }));
       message = "";
     } catch (err) {
       console.error(err);
@@ -92,6 +98,30 @@
     return `<div>${pills}</div><div class="row-actions">${html}</div>`;
   };
 
+  // ตัวเลือกปี แสดงเมื่อสคริปต์ส่งรายชื่อชีตย้อนหลังมา
+  const addYearPicker = async () => {
+    try {
+      const out = await getJson({ action: "read", list: 1 });
+      if (!out.sheets?.length) return;
+      document.head.insertAdjacentHTML("beforeend", `<style>
+      #yearPick { border:1px solid var(--line); border-radius:10px; padding:8px 10px; background:#fff; font:inherit; }
+      .portal-shell:not(:has(#view-leave.active)) #yearPick { display:none; }
+      @media (max-width:760px) { #yearPick { flex:1 0 100%; } }
+      </style>`);
+      $("btnToggleFilter").insertAdjacentHTML("beforebegin", `<select id="yearPick" aria-label="เลือกปีข้อมูล"><option value="">ปีปัจจุบัน</option>${out.sheets.map((n) => `<option value="${esc(n)}">ปี ${esc(n.slice(-4))} (ย้อนหลัง)</option>`).join("")}</select>`);
+      $("yearPick").addEventListener("change", async (e) => {
+        archive = e.target.value;
+        ["startDate", "endDate"].forEach((id) => { $(id).value = ""; $(id).dispatchEvent(new Event("input", { bubbles: true })); });
+        state.data.leave = [];
+        await load();
+        document.querySelector(`.q-tabs [data-q="${archive ? "" : "MY"}"]`)?.click();
+      });
+    } catch (err) {
+      console.error(err);
+    }
+  };
+  window.PortalAuth.ready.then(addYearPicker);
+
   window.renderLeaveView = () => {
     if (state.activeView !== "leave") return;
     const f = state.filters;
@@ -108,8 +138,8 @@
       ? shown.slice((state.page - 1) * size, state.page * size).map((x) => {
           const r = x.raw, link = String(r[24] || "");
           const doc = r[14] === "มี" && link.startsWith("http") ? `<a class="lv-doc" href="${esc(link)}" target="_blank" rel="noopener">📎 ดูรูปภาพ</a>` : `<span class="lv-doc">ไม่มี</span>`;
-          const cells = [esc(x.empCode), esc(x.name), esc(typeName(x.type)), doc, esc(showDate(r[5])), esc(r[6] || "-"), esc(showDate(r[7])), esc(r[8] || "-"), duration(r[9]), statusBadge(x.status), esc(showDate(r[11])), actions(x)];
-          const del = `<td class="del-col">${seen[key(x)] > 1 ? "<small>⚠ ข้อมูลซ้ำ</small> " : ""}<button type="button" class="btn-sm" data-act="del" data-id="${esc(x.id)}">ลบ</button></td>`;
+          const cells = [esc(x.empCode), esc(x.name), esc(typeName(x.type)), doc, esc(showDate(r[5])), esc(r[6] || "-"), esc(showDate(r[7])), esc(r[8] || "-"), duration(r[9]), statusBadge(x.status), esc(showDate(r[11])), x.archived ? `<button type="button" class="btn-sm" data-act="print" data-id="${esc(x.id)}" title="พิมพ์" aria-label="พิมพ์"><i class="fas fa-print"></i></button>` : actions(x)];
+          const del = x.archived ? "<td></td>" : `<td class="del-col">${seen[key(x)] > 1 ? "<small>⚠ ข้อมูลซ้ำ</small> " : ""}<button type="button" class="btn-sm" data-act="del" data-id="${esc(x.id)}">ลบ</button></td>`;
           return `<tr data-id="${esc(x.id)}">${cells.map((c) => `<td>${c}</td>`).join("")}${del}</tr>`;
         }).join("")
       : `<tr><td colspan="13">${esc(message || "ไม่พบรายการ")}</td></tr>`;
@@ -155,6 +185,7 @@
     b.disabled = true;
     try {
       if (b.dataset.act === "print") await window.printLeave(x.raw);
+      else if (x.archived) return;
       else if (!x.id) throw new Error("รายการนี้ไม่มี UUID ในคอลัมน์ T");
       else if (b.dataset.act === "del") await remove(x);
       else await decide(x, b.dataset.act);
