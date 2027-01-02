@@ -106,9 +106,14 @@
       document.head.insertAdjacentHTML("beforeend", `<style>
       #yearPick { border:1px solid var(--line); border-radius:10px; padding:8px 10px; background:#fff; font:inherit; }
       .portal-shell:not(:has(#view-leave.active)) #yearPick { display:none; }
+      /* กว้างเท่าข้อความ และอยู่ชิดปุ่มตัวกรอง */
+      @media (min-width:761px) {
+        #filterToolbar .filter-bar #yearPick { flex:0 0 auto; width:auto; margin:0 0 0 auto; }
+        .portal-shell:has(#view-leave.active) #filterToolbar #yearPick + #btnToggleFilter { margin-left:0; }
+      }
       @media (max-width:760px) { #yearPick { flex:1 0 100%; } }
       </style>`);
-      $("btnToggleFilter").insertAdjacentHTML("beforebegin", `<select id="yearPick" aria-label="เลือกปีข้อมูล"><option value="">ปีปัจจุบัน</option>${out.sheets.map((n) => `<option value="${esc(n)}">ปี ${esc(n.slice(-4))} (ย้อนหลัง)</option>`).join("")}</select>`);
+      $("btnToggleFilter").insertAdjacentHTML("beforebegin", `<select id="yearPick" aria-label="เลือกปีข้อมูล"><option value="">ปีปัจจุบัน</option>${out.sheets.map((n) => `<option value="${esc(n)}">ปี ${esc(n.slice(-4))}</option>`).join("")}</select>`);
       $("yearPick").addEventListener("change", async (e) => {
         archive = e.target.value;
         ["startDate", "endDate"].forEach((id) => { $(id).value = ""; $(id).dispatchEvent(new Event("input", { bubbles: true })); });
